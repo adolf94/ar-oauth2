@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           pushd './${{ env.AZURE_FUNCTIONAPP_PACKAGE_PATH }}'
-          dotnet publish --configuration Release --output ./output
+          dotnet publish backend.csproj --configuration Release --output ./output
           popd
 
       - name: 'Copy Frontend to Backend'

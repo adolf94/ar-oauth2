@@ -7,7 +7,7 @@ on:
 env:
   AZURE_FUNCTIONAPP_NAME: 'ar-auth-api'
   DOTNET_VERSION: '9.0.x'
-  PROJECT_PATH: 'backend'
+  PROJECT_PATH: 'backend/backend.csproj'
   FRONTEND_PATH: 'frontend'
 
 jobs:
