@@ -134,6 +134,42 @@ namespace backend.Endpoints
             return new OkObjectResult(result);
         }
 
+        /// <summary>
+        /// Lists, for the PAT creation dialog's client selector, every client
+        /// that has at least one PAT-allowable scope, with those scopes in
+        /// full api:// form. Sorted by client id, scopes sorted. Any
+        /// authenticated user may call it (client ids/scope names are not
+        /// secrets; PAT exchange re-validates everything server-side).
+        /// </summary>
+        [Function("ListPatClients")]
+        public async Task<IActionResult> ListPatClients(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "api/pat/clients")]
+            HttpRequest req)
+        {
+            var (principal, error) = AuthHelper.ValidateToken(req, _tokenService, _logger);
+            if (error != null) return error;
+
+            // FullScopeName is computed (not mapped) — project id/name and format in memory.
+            var defs = await _dbContext.ApplicationScopes
+                .Where(s => s.AllowPat)
+                .Select(s => new { s.ClientId, s.Name })
+                .ToListAsync();
+
+            var result = defs
+                .GroupBy(d => d.ClientId)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    clientId = g.Key,
+                    scopes = g.Select(d => $"api://{d.ClientId}/{d.Name}")
+                               .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                               .ToList()
+                })
+                .ToList();
+
+            return new OkObjectResult(result);
+        }
+
         [Function("DeletePat")]
         public async Task<IActionResult> DeletePat(
             [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "api/pat/{id}")] HttpRequest req,

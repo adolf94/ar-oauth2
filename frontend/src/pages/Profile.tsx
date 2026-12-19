@@ -1,5 +1,5 @@
-import { Box, Button, Card, CardContent, Chip, CircularProgress, Divider, List, ListItem, ListItemText, Typography, IconButton, Container, TextField, Avatar, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select, MenuItem, FormHelperText } from '@mui/material';
-import { Delete as DeleteIcon, Fingerprint as FingerprintIcon, AdminPanelSettings as AdminIcon, VpnKey as VpnKeyIcon, ContentCopy as CopyIcon } from '@mui/icons-material';
+import { Box, Button, Card, CardContent, Chip, CircularProgress, Divider, List, ListItem, ListItemText, Typography, IconButton, Container, TextField, Avatar, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select, MenuItem, FormHelperText, Autocomplete } from '@mui/material';
+import { Delete as DeleteIcon, Fingerprint as FingerprintIcon, AdminPanelSettings as AdminIcon, VpnKey as VpnKeyIcon, ContentCopy as CopyIcon, Add as AddIcon, Remove as RemoveIcon } from '@mui/icons-material';
 import { useEffect, useState } from 'react';
 import * as Passwordless from '@passwordlessdev/passwordless-client';
 import api from '../api';
@@ -52,7 +52,9 @@ export default function Profile() {
   const [passkeys, setPasskeys] = useState<Passkey[]>([]);
   const [pats, setPats] = useState<Pat[]>([]);
   const [patName, setPatName] = useState('');
-  const [patScopes, setPatScopes] = useState('');
+  const [patClientId, setPatClientId] = useState('');
+  const [patClients, setPatClients] = useState<Array<{ clientId: string; scopes: string[] }>>([]);
+  const [patScopeRows, setPatScopeRows] = useState<string[]>(['']);
   const [patExpirationPreset, setPatExpirationPreset] = useState<string>('30');
   const [patCustomExpiresInDays, setPatCustomExpiresInDays] = useState<string>('');
   const [newPatRaw, setNewPatRaw] = useState<string | null>(null);
@@ -95,10 +97,19 @@ export default function Profile() {
     }
   };
 
+  const fetchPatClients = async () => {
+    try {
+      const res = await api.get('/pat/clients');
+      setPatClients(res.data);
+    } catch {
+      console.error('Failed to fetch PAT clients');
+    }
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
-        await Promise.all([fetchProfile(), fetchPasskeys(), fetchPats()]);
+        await Promise.all([fetchProfile(), fetchPasskeys(), fetchPats(), fetchPatClients()]);
       } catch (err) {
         // Fallback for errors or handle specifically
       } finally {
@@ -149,14 +160,16 @@ export default function Profile() {
         expiresInDays = parseInt(patExpirationPreset, 10);
       }
 
+      const scopes = [...new Set(patScopeRows.map(s => s.trim()).filter(Boolean))].join(' ');
       const res = await api.post('/pat/create', {
         name: patName,
-        scopes: patScopes,
+        scopes,
         expiresInDays
       });
       setNewPatRaw(res.data.rawToken);
       setPatName('');
-      setPatScopes('');
+      setPatClientId('');
+      setPatScopeRows(['']);
       setPatExpirationPreset('30');
       setPatCustomExpiresInDays('');
       fetchPats();
@@ -175,6 +188,20 @@ export default function Profile() {
       console.error('Failed to delete PAT', err);
     }
   };
+
+  // Scope rows for the create dialog: standard OIDC scopes plus the selected
+  // client's PAT-allowable scopes, excluding values already chosen elsewhere.
+  const patScopeOptions = (rowIndex: number): string[] => {
+    const clientScopes = patClients.find(c => c.clientId === patClientId)?.scopes ?? [];
+    const chosenElsewhere = new Set(
+      patScopeRows.map((s, i) => (i === rowIndex ? '' : s.trim())).filter(Boolean)
+    );
+    return ['openid', 'profile', 'email', 'offline_access', ...clientScopes]
+      .filter(s => !chosenElsewhere.has(s));
+  };
+
+  const setScopeRow = (rowIndex: number, value: string) =>
+    setPatScopeRows(prev => prev.map((s, i) => (i === rowIndex ? value : s)));
 
 
   const handleLinkAccount = async (provider: 'google' | 'telegram') => {
@@ -536,13 +563,51 @@ export default function Profile() {
                 value={patName}
                 onChange={e => setPatName(e.target.value)}
               />
-              <TextField
-                label="Scopes (Space-separated)"
-                fullWidth
-                placeholder="openid profile offline_access"
-                value={patScopes}
-                onChange={e => setPatScopes(e.target.value)}
-              />
+              <FormControl fullWidth>
+                <InputLabel id="pat-client-label">Client</InputLabel>
+                <Select
+                  labelId="pat-client-label"
+                  label="Client"
+                  value={patClientId}
+                  onChange={e => { setPatClientId(e.target.value); setPatScopeRows(['']); }}
+                >
+                  <MenuItem value="" disabled>Select a client…</MenuItem>
+                  {patClients.map(c => (
+                    <MenuItem key={c.clientId} value={c.clientId}>{c.clientId}</MenuItem>
+                  ))}
+                </Select>
+                <FormHelperText>The app this token will be used with. Picking a client offers its PAT-allowable scopes below.</FormHelperText>
+              </FormControl>
+              <Box>
+                <Typography variant="body2" color="text.secondary" gutterBottom>Scopes</Typography>
+                {patScopeRows.map((row, idx) => (
+                  <Box key={idx} sx={{ display: 'flex', gap: 0.5, mb: 1, alignItems: 'center' }}>
+                    <Autocomplete
+                      freeSolo
+                      fullWidth
+                      size="small"
+                      options={patScopeOptions(idx)}
+                      value={row}
+                      onChange={(_, v) => setScopeRow(idx, v ?? '')}
+                      onInputChange={(_, v) => setScopeRow(idx, v)}
+                      renderInput={params => (
+                        <TextField {...params} placeholder={idx === 0 ? 'openid' : 'api://client/scope'} />
+                      )}
+                    />
+                    <IconButton size="small" onClick={() => setPatScopeRows(prev => [...prev, ''])} aria-label="Add scope">
+                      <AddIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => setPatScopeRows(prev => prev.filter((_, i) => i !== idx))}
+                      disabled={patScopeRows.length <= 1}
+                      aria-label="Remove scope"
+                    >
+                      <RemoveIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                ))}
+              </Box>
               <FormControl fullWidth>
                 <InputLabel id="pat-expiration-label">Expiration</InputLabel>
                 <Select

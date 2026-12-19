@@ -98,7 +98,10 @@ public sealed class FakeTokenService(string sessionUserId) : ITokenService
         return Task.FromResult(("access-token", scopes));
     }
     public Task<(string Token, string Scopes)> GenerateClientAccessToken(Client client, string requestedScopes) => throw new NotImplementedException();
-    public ClaimsPrincipal? ValidateAccessToken(string jwt, string? audience = null) => throw new NotImplementedException();
+    public ClaimsPrincipal? ValidateAccessToken(string jwt, string? audience = null) =>
+        jwt == "valid-token"
+            ? new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, sessionUserId)]))
+            : null;
     public Task<string> GenerateRefreshTokenAsync(string userId, string clientId, string scopes, string? sid = null, DateTime? createdAt = null) =>
         Task.FromResult("refresh-token");
     public Task<Token?> ValidateRefreshTokenAsync(string tokenValue, string clientId) =>
