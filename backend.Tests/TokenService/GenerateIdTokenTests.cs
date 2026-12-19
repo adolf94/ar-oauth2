@@ -35,7 +35,8 @@ public class GenerateIdTokenTests : IDisposable
             rsaKeyService: new FakeRsaKeyService(signingKey),
             appConfig: new AppConfig { Jwt = new JwtConfig { Issuer = "https://auth.adolfrey.com" } },
             dbHelper: null!, // GenerateIdToken does not touch the database
-            logger: NullLogger<TokenService>.Instance);
+            logger: NullLogger<TokenService>.Instance,
+            scopePolicy: null!); // GenerateIdToken does not consult the scope policy
 
         _user = new User
         {

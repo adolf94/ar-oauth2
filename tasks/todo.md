@@ -22,11 +22,11 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
   - TDD tests (11): assigned ✓ / admin-approved ✓ / client-only-in-user-flow ✗ (even assigned) / undefined ✗ / defined-for-other-client ✗ / not-allowlisted ✗ / unassigned ✗ / admin-user-unassigned ✗ / client-credentials client-only ✓ / client-credentials non-client-only ✗ / null user ✗.
   - Files: `ScopePolicyService.cs` (plain branches + batched loads), `backend.Tests/Services/ScopePolicyServiceTests.cs`.
 
-- [ ] **T3 — Self-referencing `api://` policy** (S, depends T1)
-  - Scope exists + on `AllowedScopes` + (user `UserClientScopes` assignment | `IsAdminApproved`); `IsClientOnly` → reject in user flow.
-  - Removes the unconditional `continue` bypass (TokenService.cs:66–76) and fixes `IsScopeAuthorizedAsync`'s missing self-reference case; both delegate to the policy.
-  - TDD tests: assigned ✓ / admin-approved ✓ / client-only ✗ / unassigned ✗ / nonexistent ✗ (today all ✓ — regression repro).
-  - Files: `TokenService.cs`, `ScopePolicy.cs`, `backend.Tests`.
+- [x] **T3 — Self-referencing `api://` policy** (S, depends T1)
+  - Scope exists + on `AllowedScopes` (full `api://` form) + (user `UserClientScopes` assignment | `IsAdminApproved`); `IsClientOnly` → reject in user flow. Assignment accepted in bare-name or full form (assignments store the admin-entered string verbatim). Malformed `api://` scopes rejected. ClientCredentials: client-only + allowlisted only.
+  - `IsScopeAuthorizedAsync` now delegates self-referencing scopes to the policy (fixed: previously false for every self-scope). **Sequencing note:** the unconditional-grant bypass in `GenerateAccessToken` (TokenService.cs:66–76) is removed in T5 (issuance backstop), where issuance is rewired through the policy wholesale — removing it here alone would strip all self scopes until then.
+  - TDD tests (16): assigned-bare ✓ / assigned-full ✓ / admin-approved ✓ / unassigned ✗ (old bypass case) / undefined ✗ / not-allowlisted ✗ / client-only ✗ / client-credentials client-only ✓ / client-credentials non-client-only ✗ / null user ✗ / malformed ×4 ✗ / `IsScopeAuthorizedAsync` delegation ✓+✗.
+  - Files: `ScopePolicyService.cs` (`TryParseApiScope` + self-ref branch), `TokenService.cs` (policy injection + delegation), tests.
 
 - [ ] **T4 — Cross-app `api://` policy** (S, depends T1)
   - Scope exists + on `AllowedScopes` + approved `CrossAppTrust` + existing user-assignment/admin/client-only checks; port from TokenService.cs:78–107 and 552–578.

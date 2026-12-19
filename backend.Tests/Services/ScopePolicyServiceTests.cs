@@ -279,4 +279,212 @@ public class ScopePolicyServiceTests
         Assert.Empty(result.Granted);
         Assert.Equal("user flow requires a user", result.Rejected[0].Reason);
     }
+
+    // ── T3: self-referencing api://<self>/<name> scopes ────────────────────
+    // Regression context: TokenService.GenerateAccessToken previously granted
+    // these unconditionally (the `continue` bypass). The policy must apply
+    // the same definition/allowlist/assignment gates as plain scopes.
+
+    [Fact]
+    public async Task SelfRefScope_AssignedBareNameAndAllowlisted_IsGranted()
+    {
+        // Arrange — assignment stored under the bare scope name.
+        DefineScope("user");
+        AssignScope(_user.Id, "user");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://trillium/user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://trillium/user"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_AssignedFullNameAndAllowlisted_IsGranted()
+    {
+        // Arrange — assignment stored under the full api:// form (verbatim admin input).
+        DefineScope("user");
+        AssignScope(_user.Id, "api://trillium/user");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://trillium/user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://trillium/user"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_AdminApproved_IsGrantedWithoutAssignment()
+    {
+        // Arrange
+        DefineScope("user", isAdminApproved: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://trillium/user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://trillium/user"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_UnassignedAndNotAdminApproved_IsRejected()
+    {
+        // Arrange — this is the old bypass case: previously granted unconditionally.
+        DefineScope("user");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://trillium/user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("user is not assigned this scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_Undefined_IsRejected()
+    {
+        // Arrange — no ApplicationScopes row for "garbage" (the old bypass minted it).
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://trillium/garbage"), ["api://trillium/garbage"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("undefined scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_NotAllowlisted_IsRejected()
+    {
+        // Arrange — defined + assigned, but the full api:// form is not on AllowedScopes.
+        DefineScope("user", isAdminApproved: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("scope is not in the client's AllowedScopes", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_ClientOnly_IsRejectedInUserFlow()
+    {
+        // Arrange
+        DefineScope("svc", isClientOnly: true);
+        AssignScope(_user.Id, "svc");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://trillium/svc"), ["api://trillium/svc"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("client-only scope cannot be granted in a user flow", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_ClientCredentials_ClientOnlyAndAllowlisted_IsGranted()
+    {
+        // Arrange — machine flow: own client-only scopes in api:// form are the
+        // set GenerateClientAccessToken grants today.
+        DefineScope("svc", isClientOnly: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            user: null, ClientAllowing("api://trillium/svc"), ["api://trillium/svc"], ScopeFlow.ClientCredentials);
+
+        // Assert
+        Assert.Equal(["api://trillium/svc"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_ClientCredentials_NonClientOnly_IsRejected()
+    {
+        // Arrange
+        DefineScope("user", isAdminApproved: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            user: null, ClientAllowing("api://trillium/user"), ["api://trillium/user"], ScopeFlow.ClientCredentials);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("scope is not a client-only scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task SelfRefScope_UserFlowWithoutUser_IsRejected()
+    {
+        // Arrange
+        DefineScope("user", isAdminApproved: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            user: null, ClientAllowing("api://trillium/user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("user flow requires a user", result.Rejected[0].Reason);
+    }
+
+    [Theory]
+    [InlineData("api://")]
+    [InlineData("api://trillium")]
+    [InlineData("api:///user")]
+    [InlineData("api://trillium/")]
+    public async Task ApiScope_Malformed_IsRejected(string scope)
+    {
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing(scope), [scope], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("malformed api:// scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task IsScopeAuthorizedAsync_SelfRefScope_DelegatesToPolicy()
+    {
+        // Arrange — TokenService must agree with the policy on self-referencing
+        // scopes (previously: policy-less false here, unconditional true at
+        // issuance). Assigned → true.
+        DefineScope("user");
+        AssignScope(_user.Id, "user");
+        var tokenService = new TokenService(
+            _db, null!, null!, null!, NullLogger<TokenService>.Instance, _sut);
+
+        // Act
+        var authorized = await tokenService.IsScopeAuthorizedAsync(
+            _user, ClientAllowing("api://trillium/user"), "api://trillium/user");
+
+        // Assert
+        Assert.True(authorized);
+    }
+
+    [Fact]
+    public async Task IsScopeAuthorizedAsync_SelfRefScope_Unassigned_IsFalse()
+    {
+        // Arrange
+        DefineScope("user");
+        var tokenService = new TokenService(
+            _db, null!, null!, null!, NullLogger<TokenService>.Instance, _sut);
+
+        // Act
+        var authorized = await tokenService.IsScopeAuthorizedAsync(
+            _user, ClientAllowing("api://trillium/user"), "api://trillium/user");
+
+        // Assert
+        Assert.False(authorized);
+    }
 }

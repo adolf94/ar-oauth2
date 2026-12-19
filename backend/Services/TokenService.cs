@@ -22,14 +22,16 @@ namespace backend.Services
         private readonly Configuration.AppConfig _appConfig;
         private readonly IDbHelper _dbHelper;
         private readonly ILogger<TokenService> _logger;
+        private readonly IScopePolicy _scopePolicy;
 
-        public TokenService(AppDbContext dbContext, IRsaKeyService rsaKeyService, Configuration.AppConfig appConfig, IDbHelper dbHelper, ILogger<TokenService> logger)
+        public TokenService(AppDbContext dbContext, IRsaKeyService rsaKeyService, Configuration.AppConfig appConfig, IDbHelper dbHelper, ILogger<TokenService> logger, IScopePolicy scopePolicy)
         {
             _dbContext = dbContext;
             _rsaKeyService = rsaKeyService;
             _appConfig = appConfig;
             _dbHelper = dbHelper;
             _logger = logger;
+            _scopePolicy = scopePolicy;
         }
 
         private string Issuer => _appConfig.Jwt.Issuer;
@@ -560,6 +562,17 @@ namespace backend.Services
 
             if (scope.StartsWith("api://"))
             {
+                // Self-referencing scopes delegate to the scope policy (T3) —
+                // the single source of truth. Previously this returned false
+                // for every self-scope (no trust row exists for self) while
+                // GenerateAccessToken granted them unconditionally.
+                if (ScopePolicyService.TryParseApiScope(scope, out var targetClientId, out _) &&
+                    targetClientId == client.ClientId)
+                {
+                    var selfResult = await _scopePolicy.ValidateScopesAsync(user, client, [scope], ScopeFlow.UserAuthCode);
+                    return selfResult.Granted.Contains(scope);
+                }
+
                 var trusts = await _dbContext.CrossAppTrusts
                     .Where(t => t.RequestingClientId == client.ClientId && t.IsApproved)
                     .ToListAsync();

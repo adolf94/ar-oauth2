@@ -64,10 +64,7 @@ namespace backend.Services
                 }
                 else if (scope.StartsWith("api://"))
                 {
-                    // T3 (self-referencing) / T4 (cross-app) fill these in.
-                    // Until then the policy fails closed. This service is not
-                    // wired into any issuance path yet, so no runtime change.
-                    rejected.Add(new ScopeRejection(scope, "Non-standard scope not yet evaluated by scope policy"));
+                    EvaluateApiScope(scope, user, client, flow, clientScopes, userAssignments, granted, rejected);
                 }
                 else if (flow == ScopeFlow.ClientCredentials)
                 {
@@ -84,6 +81,120 @@ namespace backend.Services
             }
 
             return new ScopeValidationResult(granted, rejected);
+        }
+
+        /// <summary>
+        /// Parses "api://&lt;targetClientId&gt;/&lt;name&gt;". Both parts must be
+        /// non-empty; the name may itself contain '/'. Shared with callers
+        /// that need the same split (TokenService self-reference delegation).
+        /// </summary>
+        public static bool TryParseApiScope(string scope, out string targetClientId, out string name)
+        {
+            targetClientId = string.Empty;
+            name = string.Empty;
+
+            if (!scope.StartsWith("api://"))
+                return false;
+
+            var rest = scope.Substring("api://".Length);
+            var separator = rest.IndexOf('/');
+            if (separator <= 0 || separator == rest.Length - 1)
+                return false;
+
+            targetClientId = rest.Substring(0, separator);
+            name = rest.Substring(separator + 1);
+            return true;
+        }
+
+        private void EvaluateApiScope(
+            string scope,
+            User? user,
+            Client client,
+            ScopeFlow flow,
+            List<ApplicationScope> clientScopes,
+            HashSet<string> userAssignments,
+            List<string> granted,
+            List<ScopeRejection> rejected)
+        {
+            if (!TryParseApiScope(scope, out var targetClientId, out var name))
+            {
+                rejected.Add(new ScopeRejection(scope, "malformed api:// scope"));
+                return;
+            }
+
+            if (targetClientId != client.ClientId)
+            {
+                // Cross-app scopes: T4.
+                rejected.Add(new ScopeRejection(scope, "Non-standard scope not yet evaluated by scope policy"));
+                return;
+            }
+
+            EvaluateSelfReferencingApiScope(scope, name, user, client, flow, clientScopes, userAssignments, granted, rejected);
+        }
+
+        /// <summary>
+        /// Self-referencing api:// scopes (T3): the target is the requesting
+        /// client itself. Same gates as plain scopes — definition must exist
+        /// for this client, the full api:// form must be on AllowedScopes,
+        /// then user assignment (bare name or full form; assignments store
+        /// the admin-entered string verbatim) or IsAdminApproved. Replaces
+        /// the legacy unconditional grant in GenerateAccessToken.
+        /// </summary>
+        private static void EvaluateSelfReferencingApiScope(
+            string scope,
+            string name,
+            User? user,
+            Client client,
+            ScopeFlow flow,
+            List<ApplicationScope> clientScopes,
+            HashSet<string> userAssignments,
+            List<string> granted,
+            List<ScopeRejection> rejected)
+        {
+            if (flow != ScopeFlow.ClientCredentials && user == null)
+            {
+                rejected.Add(new ScopeRejection(scope, "user flow requires a user"));
+                return;
+            }
+
+            var definition = clientScopes.FirstOrDefault(s => s.Name == name);
+            if (definition == null)
+            {
+                rejected.Add(new ScopeRejection(scope, "undefined scope"));
+                return;
+            }
+
+            if (!client.AllowedScopes.Contains(scope))
+            {
+                rejected.Add(new ScopeRejection(scope, "scope is not in the client's AllowedScopes"));
+                return;
+            }
+
+            if (flow == ScopeFlow.ClientCredentials)
+            {
+                if (definition.IsClientOnly != true)
+                {
+                    rejected.Add(new ScopeRejection(scope, "scope is not a client-only scope"));
+                    return;
+                }
+
+                granted.Add(scope);
+                return;
+            }
+
+            if (definition.IsClientOnly == true)
+            {
+                rejected.Add(new ScopeRejection(scope, "client-only scope cannot be granted in a user flow"));
+                return;
+            }
+
+            if (userAssignments.Contains(name) || userAssignments.Contains(scope) || definition.IsAdminApproved)
+            {
+                granted.Add(scope);
+                return;
+            }
+
+            rejected.Add(new ScopeRejection(scope, "user is not assigned this scope"));
         }
 
         /// <summary>
