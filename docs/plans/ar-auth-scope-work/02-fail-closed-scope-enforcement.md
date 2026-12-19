@@ -53,7 +53,7 @@ So even plain nonexistent scopes (no `api://` prefix) get minted if the client p
 ## Locked decisions
 
 1. Unknown/undefined scope → reject the whole request with `error=invalid_scope` (RFC 6749 §4.1.2.1 redirect at authorize; `invalid_scope` JSON at token). No silent filtering.
-2. `Client.AllowedScopes` becomes the enforced per-client allowlist: a requested scope must be **defined** (`ApplicationScopes` row, or trust-backed cross-app scope) **and** listed on the requesting client's `AllowedScopes`.
+2. `Client.AllowedScopes` becomes the enforced per-client allowlist for plain/self scopes: defined **and** listed. **Revised at T8 pre-flight:** cross-app scopes are exempt from the allowlist check — an approved `CrossAppTrust` for the exact scope is the opt-in (prod allowlists were never maintained for cross scopes; trust duplication dropped).
 3. Code-borne scopes are **re-validated at the token endpoint**. The `authorizedByCode`/`authorizedByToken` short-circuits are removed. This makes scope revocation effective at next refresh (refresh re-issues access + ID tokens).
 4. **Fail-closed from day one** — no warn-only rollout period.
 
@@ -69,7 +69,7 @@ Rules:
 |---|---|
 | `openid`, `profile`, `email`, `offline_access` | Always allowed |
 | `api://<self>/<name>` (self-referencing) | Must exist in `ApplicationScopes` **and** be on client's `AllowedScopes` **and** (user has `UserClientScopes` assignment **or** scope is `IsAdminApproved`). `IsClientOnly` scopes are **rejected** in user auth-code flows (today they'd be stripped silently later — make it a reject). |
-| `api://<target>/<name>` (cross-app) | Must exist, be on client's `AllowedScopes`, have an approved `CrossAppTrust`, and pass the existing user-assignment/admin/client-only checks (reuse current logic from `IsScopeAuthorizedAsync`). |
+| `api://<target>/<name>` (cross-app) | Must exist, have an approved `CrossAppTrust`, and pass the existing user-assignment/admin/client-only checks. No `AllowedScopes` requirement (trust supersedes; T8 revision). |
 | Plain scope | Must exist in `ApplicationScopes` for this client, be on `AllowedScopes`, and pass the existing `IsScopeAuthorizedAsync` checks. |
 
 This function replaces the divergent logic in `GenerateAccessToken`'s self-referencing branch and fixes `IsScopeAuthorizedAsync`'s missing self-reference case (single source of truth for the policy).
@@ -118,3 +118,24 @@ Plan 1 (ID-token `scope` claim) is independent and ships first. After C lands, t
 - **Client breakage at deploy** (mitigated by D — data pre-flight; decision 4 accepted this).
 - **Perf on refresh** (re-validation per call — mitigated by batched queries in C).
 - **Consent UX**: the SPA consent screen should stop offering/requesting scopes the validator would reject; verify frontend scope lists against `ApplicationScopes` during D.
+
+## Subtasks
+
+Broken down into 10 ordered tasks (T1–T10) across 3 phases, with checkpoints. Full checklist: [`tasks/todo.md`](../../../tasks/todo.md).
+
+| # | Task | Size | Depends |
+|---|------|------|---------|
+| T1 | Test infra (EF InMemory fail-fast check) + `IScopePolicy` seam | M | — |
+| T2 | Plain-scope policy | S | T1 |
+| T3 | Self-referencing `api://` policy (kills the bypass at TokenService.cs:66–76) | S | T1 |
+| T4 | Cross-app `api://` policy | S | T1 |
+| — | **Checkpoint 1:** tests green, build clean, no divergent inline policy | | |
+| T5 | Issuance backstop in `GenerateAccessToken`/`GenerateClientAccessToken` | M | T2–T4 |
+| T6 | Authorize-boundary gate at all 5 `CreateAuthCodeAsync` call sites | M | T2–T4 |
+| T7 | Token-endpoint re-validation (drop `authorizedByCode` short-circuits) | S | T5 |
+| — | **Checkpoint 2:** bogus scope in auth code cannot mint a token; Trilium-shaped request passes | | |
+| T8 | Pre-flight data audit script (`scripts/scope_audit.py`) | S | — (parallel) |
+| T9 | Frontend consent-screen audit | S | — (parallel) |
+| T10 | Deploy + Trilium/Immich smoke tests | S | T5–T8 |
+
+Standing verification per task: `dotnet test backend/backend.sln` green, `dotnet build backend/backend.sln` clean.

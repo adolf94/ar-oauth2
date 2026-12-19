@@ -164,8 +164,10 @@ namespace backend.Services
         /// Cross-app api:// scopes (T4) — ported from the trust/assignment
         /// checks in TokenService.GenerateAccessToken and
         /// IsScopeAuthorizedAsync, plus Plan 2 hardening: the target
-        /// definition must exist and the full api:// form must be on the
-        /// requesting client's AllowedScopes. Legacy semantics preserved:
+        /// definition must exist. The full api:// form is NOT required on the
+        /// requesting client's AllowedScopes (decision revised at T8
+        /// pre-flight): an approved trust for this exact scope is the
+        /// opt-in. Legacy semantics preserved:
         /// a client-only target definition grants in user flows; global
         /// admins bypass assignment; there is no IsAdminApproved fallback
         /// on the target definition (unlike plain/self scopes).
@@ -202,12 +204,10 @@ namespace backend.Services
                 return;
             }
 
-            if (!client.AllowedScopes.Contains(scope))
-            {
-                rejected.Add(new ScopeRejection(scope, "scope is not in the client's AllowedScopes"));
-                return;
-            }
-
+            // No AllowedScopes check for cross-app scopes (decision revised at
+            // T8 pre-flight): an approved CrossAppTrust for this exact scope
+            // is the requesting client's opt-in, superseding allowlist
+            // duplication. Plain/self scopes remain allowlist-gated.
             if (flow == ScopeFlow.ClientCredentials)
             {
                 if (definition.IsClientOnly != true)

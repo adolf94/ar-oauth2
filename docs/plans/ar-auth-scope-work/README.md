@@ -17,7 +17,7 @@ Two independent changes, tracked separately. Ship in the order below.
 ## Decisions locked for Plan 2
 
 1. Unknown/undefined scope → reject the whole request with `error=invalid_scope` (RFC 6749). No silent filtering.
-2. `Client.AllowedScopes` becomes the enforced per-client allowlist at authorize time.
+2. `Client.AllowedScopes` becomes the enforced per-client allowlist at authorize time for plain/self scopes. **Revised at T8 pre-flight:** cross-app scopes are exempt — an approved `CrossAppTrust` for the exact scope is the opt-in; allowlist duplication dropped (prod allowlists were never maintained for cross scopes).
 3. Code-borne scopes are re-validated at the token endpoint (no trust-anchor shortcut). Makes revocation effective at next refresh.
 4. Fail-closed from day one — no warn-only rollout period.
 

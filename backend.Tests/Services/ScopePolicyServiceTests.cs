@@ -641,9 +641,10 @@ public class ScopePolicyServiceTests
     }
 
     [Fact]
-    public async Task CrossScope_NotAllowlisted_IsRejected()
+    public async Task CrossScope_NotAllowlisted_IsGrantedViaTrust()
     {
-        // Arrange
+        // Arrange — decision revised at T8: cross-app scopes are gated by the
+        // approved trust, not by duplicating the full form in AllowedScopes.
         DefineTrust("read");
         DefineScope("read", clientId: "notesapp");
         AssignScope(_user.Id, "read", clientId: "notesapp");
@@ -653,8 +654,8 @@ public class ScopePolicyServiceTests
             _user, ClientAllowing("openid"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
 
         // Assert
-        Assert.Empty(result.Granted);
-        Assert.Equal("scope is not in the client's AllowedScopes", result.Rejected[0].Reason);
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
     }
 
     [Fact]

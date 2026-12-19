@@ -196,7 +196,8 @@ public class GenerateAccessTokenTests : IDisposable
     [Fact]
     public async Task CrossScope_TrustedAssigned_GrantedWithTargetAudience()
     {
-        // Arrange
+        // Arrange — no allowlist entry needed for cross-app (trust governs, T8 revision).
+        _client.AllowedScopes.Remove("api://notesapp/read");
         DefineTrust("read");
         DefineScope("read", clientId: "notesapp");
         AssignScope(_user.Id, "read", clientId: "notesapp");

@@ -110,6 +110,18 @@ def test_pats_flagged():
     assert ("api://trillium/user", "scope does not allow PAT use") in got
 
 
+def test_cross_scope_allowlist_not_required():
+    # user-1 assigned on notesapp; scope not on trillium's allowlist anymore,
+    # but trust + definition + assignment suffice (policy decision revised at T8).
+    data = fixture()
+    data["clients"][0]["AllowedScopes"].remove("api://notesapp/read")
+    data["assignments"].append({"UserId": "user-1", "ClientId": "notesapp", "Scope": "read"})
+    data["tokens"].append(
+        {"ClientId": "trillium", "UserId": "user-1", "Scopes": "api://notesapp/read", "RotatedAt": None})
+    report = sa.audit(data)
+    assert not [f for f in report["in_use"] if f["scope"] == "api://notesapp/read" and "user-1" in f["users"]]
+
+
 def test_clean_fixture_has_no_findings():
     clean = {
         "clients": [{"ClientId": "app", "AllowedScopes": ["openid", "api://app/user"]}],
@@ -133,5 +145,6 @@ if __name__ == "__main__":
     test_section_c_admin_approved_implicit_not_allowlisted()
     test_section_d_client_only_not_allowlisted()
     test_pats_flagged()
+    test_cross_scope_allowlist_not_required()
     test_clean_fixture_has_no_findings()
     print("all scope_audit tests passed")

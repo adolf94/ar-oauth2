@@ -138,8 +138,8 @@ def classify_user_scope(data, client_id, user_id, scope):
         definition = data.definition(target, name)
         if definition is None:
             return "undefined scope"
-        if not data.allowlisted(client_id, scope):
-            return "scope is not in the client's AllowedScopes"
+        # No allowlist check for cross-app (mirrors policy T8 revision):
+        # the approved trust is the requesting client's opt-in.
         if (
             data.is_assigned(user_id, target, name, scope)
             or definition.get("IsClientOnly")
