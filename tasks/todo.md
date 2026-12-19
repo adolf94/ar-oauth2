@@ -16,11 +16,11 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
   - Tests: standard OIDC scopes (`openid profile email offline_access`) always granted; order preserved; duplicates collapsed; empty request → empty result.
   - Files: `backend.Tests/*.csproj`, `backend/Services/IScopePolicy.cs`, `ScopePolicyService.cs` (new).
 
-- [ ] **T2 — Plain-scope policy** (S, depends T1)
+- [x] **T2 — Plain-scope policy** (S, depends T1)
   - Scope must be defined in `ApplicationScopes`, on `client.AllowedScopes`, and (user assignment | `IsAdminApproved`); `IsClientOnly` rejected in user flows.
-  - Port, don't fork, the non-`api://` branch of `IsScopeAuthorizedAsync` (TokenService.cs:579–600).
-  - TDD tests: assigned ✓ / admin-approved ✓ / client-only-in-user-flow ✗ / nonexistent ✗ / defined-but-not-allowlisted ✗.
-  - Files: `ScopePolicy.cs`, `backend.Tests`.
+  - Port, don't fork, the non-`api://` branch of `IsScopeAuthorizedAsync` (TokenService.cs:579–600). Deliberate divergences: legacy client-only bypass (granted) → reject in user flows; no admin bypass for plain scopes (preserved — admin bypass exists only in the cross-app branch); `ClientCredentials` flow grants only client-only allowlisted definitions.
+  - TDD tests (11): assigned ✓ / admin-approved ✓ / client-only-in-user-flow ✗ (even assigned) / undefined ✗ / defined-for-other-client ✗ / not-allowlisted ✗ / unassigned ✗ / admin-user-unassigned ✗ / client-credentials client-only ✓ / client-credentials non-client-only ✗ / null user ✗.
+  - Files: `ScopePolicyService.cs` (plain branches + batched loads), `backend.Tests/Services/ScopePolicyServiceTests.cs`.
 
 - [ ] **T3 — Self-referencing `api://` policy** (S, depends T1)
   - Scope exists + on `AllowedScopes` + (user `UserClientScopes` assignment | `IsAdminApproved`); `IsClientOnly` → reject in user flow.
