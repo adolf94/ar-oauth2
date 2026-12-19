@@ -42,19 +42,41 @@ namespace backend.Services
             var granted = new List<string>();
             var rejected = new List<ScopeRejection>();
 
-            // Batch loads (one query per set, never per scope). Definitions and
-            // assignments only concern the requesting client for plain scopes;
-            // api:// branches (T3/T4) will load trusts/target sets here too.
+            // Batch loads (one query per set, never per scope).
             var clientScopes = await _dbContext.ApplicationScopes
                 .Where(s => s.ClientId == client.ClientId)
                 .ToListAsync(cancellationToken);
+
+            // Assignments keyed "clientId␟scope" across all clients — plain and
+            // self-referencing scopes key on the requesting client; cross-app
+            // scopes key on the target client.
             var userAssignments = user == null
                 ? new HashSet<string>()
                 : (await _dbContext.UserClientScopes
-                    .Where(u => u.UserId == user.Id && u.ClientId == client.ClientId)
-                    .Select(u => u.Scope)
+                    .Where(u => u.UserId == user.Id)
+                    .Select(u => new { u.ClientId, u.Scope })
                     .ToListAsync(cancellationToken))
+                  .Select(u => AssignmentKey(u.ClientId, u.Scope))
                   .ToHashSet();
+
+            // Cross-app batch loads, only when such scopes were requested.
+            var crossTargets = requested
+                .Where(s => s.StartsWith("api://") &&
+                            TryParseApiScope(s, out var target, out _) &&
+                            target != client.ClientId)
+                .Select(s => { TryParseApiScope(s, out var target, out _); return target; })
+                .Distinct()
+                .ToList();
+            var trusts = crossTargets.Count == 0
+                ? new List<CrossAppTrust>()
+                : await _dbContext.CrossAppTrusts
+                    .Where(t => t.RequestingClientId == client.ClientId && t.IsApproved)
+                    .ToListAsync(cancellationToken);
+            var targetScopes = crossTargets.Count == 0
+                ? new List<ApplicationScope>()
+                : await _dbContext.ApplicationScopes
+                    .Where(s => crossTargets.Contains(s.ClientId))
+                    .ToListAsync(cancellationToken);
 
             foreach (var scope in requested)
             {
@@ -64,7 +86,7 @@ namespace backend.Services
                 }
                 else if (scope.StartsWith("api://"))
                 {
-                    EvaluateApiScope(scope, user, client, flow, clientScopes, userAssignments, granted, rejected);
+                    EvaluateApiScope(scope, user, client, flow, clientScopes, targetScopes, trusts, userAssignments, granted, rejected);
                 }
                 else if (flow == ScopeFlow.ClientCredentials)
                 {
@@ -106,12 +128,16 @@ namespace backend.Services
             return true;
         }
 
+        private static string AssignmentKey(string clientId, string scope) => $"{clientId}\u001f{scope}";
+
         private void EvaluateApiScope(
             string scope,
             User? user,
             Client client,
             ScopeFlow flow,
             List<ApplicationScope> clientScopes,
+            List<ApplicationScope> targetScopes,
+            List<CrossAppTrust> trusts,
             HashSet<string> userAssignments,
             List<string> granted,
             List<ScopeRejection> rejected)
@@ -124,12 +150,82 @@ namespace backend.Services
 
             if (targetClientId != client.ClientId)
             {
-                // Cross-app scopes: T4.
-                rejected.Add(new ScopeRejection(scope, "Non-standard scope not yet evaluated by scope policy"));
+                EvaluateCrossAppApiScope(scope, targetClientId, name, user, client, flow, targetScopes, trusts, userAssignments, granted, rejected);
                 return;
             }
 
             EvaluateSelfReferencingApiScope(scope, name, user, client, flow, clientScopes, userAssignments, granted, rejected);
+        }
+
+        /// <summary>
+        /// Cross-app api:// scopes (T4) — ported from the trust/assignment
+        /// checks in TokenService.GenerateAccessToken and
+        /// IsScopeAuthorizedAsync, plus Plan 2 hardening: the target
+        /// definition must exist and the full api:// form must be on the
+        /// requesting client's AllowedScopes. Legacy semantics preserved:
+        /// a client-only target definition grants in user flows; global
+        /// admins bypass assignment; there is no IsAdminApproved fallback
+        /// on the target definition (unlike plain/self scopes).
+        /// </summary>
+        private static void EvaluateCrossAppApiScope(
+            string scope,
+            string targetClientId,
+            string name,
+            User? user,
+            Client client,
+            ScopeFlow flow,
+            List<ApplicationScope> targetScopes,
+            List<CrossAppTrust> trusts,
+            HashSet<string> userAssignments,
+            List<string> granted,
+            List<ScopeRejection> rejected)
+        {
+            if (flow != ScopeFlow.ClientCredentials && user == null)
+            {
+                rejected.Add(new ScopeRejection(scope, "user flow requires a user"));
+                return;
+            }
+
+            if (!trusts.Any(t => t.Matches(scope)))
+            {
+                rejected.Add(new ScopeRejection(scope, "no approved trust for this scope"));
+                return;
+            }
+
+            var definition = targetScopes.FirstOrDefault(s => s.ClientId == targetClientId && s.Name == name);
+            if (definition == null)
+            {
+                rejected.Add(new ScopeRejection(scope, "undefined scope"));
+                return;
+            }
+
+            if (!client.AllowedScopes.Contains(scope))
+            {
+                rejected.Add(new ScopeRejection(scope, "scope is not in the client's AllowedScopes"));
+                return;
+            }
+
+            if (flow == ScopeFlow.ClientCredentials)
+            {
+                if (definition.IsClientOnly != true)
+                {
+                    rejected.Add(new ScopeRejection(scope, "scope is not a client-only scope"));
+                    return;
+                }
+
+                granted.Add(scope);
+                return;
+            }
+
+            var isAssigned = userAssignments.Contains(AssignmentKey(targetClientId, name)) ||
+                             userAssignments.Contains(AssignmentKey(targetClientId, scope));
+            if (isAssigned || definition.IsClientOnly == true || user!.Roles.Contains("admin"))
+            {
+                granted.Add(scope);
+                return;
+            }
+
+            rejected.Add(new ScopeRejection(scope, "user is not assigned this scope"));
         }
 
         /// <summary>
@@ -188,7 +284,9 @@ namespace backend.Services
                 return;
             }
 
-            if (userAssignments.Contains(name) || userAssignments.Contains(scope) || definition.IsAdminApproved)
+            if (userAssignments.Contains(AssignmentKey(client.ClientId, name)) ||
+                userAssignments.Contains(AssignmentKey(client.ClientId, scope)) ||
+                definition.IsAdminApproved)
             {
                 granted.Add(scope);
                 return;
@@ -232,7 +330,7 @@ namespace backend.Services
                 return;
             }
 
-            if (userAssignments.Contains(scope) || definition.IsAdminApproved)
+            if (userAssignments.Contains(AssignmentKey(client.ClientId, scope)) || definition.IsAdminApproved)
             {
                 granted.Add(scope);
                 return;

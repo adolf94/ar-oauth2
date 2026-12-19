@@ -28,13 +28,14 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
   - TDD tests (16): assigned-bare ✓ / assigned-full ✓ / admin-approved ✓ / unassigned ✗ (old bypass case) / undefined ✗ / not-allowlisted ✗ / client-only ✗ / client-credentials client-only ✓ / client-credentials non-client-only ✗ / null user ✗ / malformed ×4 ✗ / `IsScopeAuthorizedAsync` delegation ✓+✗.
   - Files: `ScopePolicyService.cs` (`TryParseApiScope` + self-ref branch), `TokenService.cs` (policy injection + delegation), tests.
 
-- [ ] **T4 — Cross-app `api://` policy** (S, depends T1)
-  - Scope exists + on `AllowedScopes` + approved `CrossAppTrust` + existing user-assignment/admin/client-only checks; port from TokenService.cs:78–107 and 552–578.
-  - TDD tests: trusted+assigned ✓ / trusted+unassigned ✗ / untrusted ✗ / nonexistent ✗.
-  - Files: `TokenService.cs`, `ScopePolicy.cs`, `backend.Tests`.
+- [x] **T4 — Cross-app `api://` policy** (S, depends T1)
+  - Requires: approved `CrossAppTrust` (Matches) + target definition exists + full `api://` form on requesting client's `AllowedScopes`. User flow then grants on assignment (bare/full) | target definition `IsClientOnly` | global admin — legacy semantics preserved, incl. **no** `IsAdminApproved` fallback on the target definition (pinned by test). ClientCredentials: trust + client-only target only. Batched trust/target-scope loads; assignments keyed by (clientId, scope) across clients.
+  - `IsScopeAuthorizedAsync` now delegates **all** scope kinds to the policy (standard/plain/self/cross) — the inline duplicate is gone. Pinned change: client-only plain scopes now false (legacy bypass returned true).
+  - TDD tests (17): trusted+assigned ✓ / full-form assignment ✓ / client-only target ✓ / admin user ✓ / no trust ✗ / unapproved trust ✗ / trust-for-other-name ✗ / undefined target ✗ / not-allowlisted ✗ / unassigned ✗ / target-admin-approved-unassigned ✗ / client-credentials ×2 / null user ✗ / `IsScopeAuthorizedAsync` delegation ×3.
+  - Files: `ScopePolicyService.cs`, `TokenService.cs`, `backend.Tests`.
 
-- [ ] **Checkpoint 1** — after T1–T4
-  - All backend.Tests green; build clean; no divergent inline policy left in `IsScopeAuthorizedAsync`/`GenerateAccessToken`. Review before Phase 2.
+- [x] **Checkpoint 1** — after T1–T4
+  - All backend.Tests green (58); build clean, 0 warnings; policy is the single source of truth and `IsScopeAuthorizedAsync` fully delegates. **Deferred to T5:** `GenerateAccessToken`'s inline validation + self-scope bypass — rewired wholesale in the issuance backstop. Ready for Phase 2 review.
 
 ## Phase 2 — Enforcement wiring
 

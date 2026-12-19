@@ -557,70 +557,15 @@ namespace backend.Services
         }
         public async Task<bool> IsScopeAuthorizedAsync(User user, Client client, string scope)
         {
-            if (scope == "openid" || scope == "profile" || scope == "email" || scope == "offline_access")
-                return true;
-
-            if (scope.StartsWith("api://"))
-            {
-                // Self-referencing scopes delegate to the scope policy (T3) —
-                // the single source of truth. Previously this returned false
-                // for every self-scope (no trust row exists for self) while
-                // GenerateAccessToken granted them unconditionally.
-                if (ScopePolicyService.TryParseApiScope(scope, out var targetClientId, out _) &&
-                    targetClientId == client.ClientId)
-                {
-                    var selfResult = await _scopePolicy.ValidateScopesAsync(user, client, [scope], ScopeFlow.UserAuthCode);
-                    return selfResult.Granted.Contains(scope);
-                }
-
-                var trusts = await _dbContext.CrossAppTrusts
-                    .Where(t => t.RequestingClientId == client.ClientId && t.IsApproved)
-                    .ToListAsync();
-
-                var trust = trusts.FirstOrDefault(t => t.Matches(scope));
-                if (trust == null) return false;
-
-                var isUserAuthorized = await _dbContext.UserClientScopes
-                    .Where(ucs => ucs.UserId == user.Id && ucs.ClientId == trust.TargetClientId && ucs.Scope == trust.ScopeName)
-                    .FirstOrDefaultAsync() != null;
-
-                if (!isUserAuthorized)
-                {
-                    isUserAuthorized = await _dbContext.ApplicationScopes
-                        .Where(s => s.ClientId == trust.TargetClientId && s.Name == trust.ScopeName && s.IsClientOnly == true)
-                        .FirstOrDefaultAsync() != null;
-                }
-
-                if (!isUserAuthorized && user.Roles.Contains("admin"))
-                {
-                    isUserAuthorized = true;
-                }
-
-                return isUserAuthorized;
-            }
-            else
-            {
-                // 1. Check if the scope is Client-Only (Bypass user logic)
-                // Avoid using FullScopeName in DB query as it's not mapped
-                var isClientOnly = await _dbContext.ApplicationScopes
-                    .Where(s => s.ClientId == client.ClientId && s.Name == scope && s.IsClientOnly == true)
-                    .FirstOrDefaultAsync() != null;
-                if (isClientOnly) return true;
-
-                // 2. Check User-specific assignments
-                var isAuthorized = await _dbContext.UserClientScopes
-                    .AnyAsync(ucs => ucs.UserId == user.Id && ucs.ClientId == client.ClientId && ucs.Scope == scope);
-
-                // 3. Fallback to Admin-Approved scopes for users
-                if (!isAuthorized)
-                {
-                    isAuthorized = await _dbContext.ApplicationScopes
-                        .Where(s => s.ClientId == client.ClientId && s.Name == scope && s.IsAdminApproved == true)
-                        .FirstOrDefaultAsync() != null;
-                }
-
-                return isAuthorized;
-            }
+            // Single source of truth: every scope kind (standard, plain,
+            // self-referencing api://, cross-app api://) delegates to the
+            // scope policy. Previously this duplicated the policy inline and
+            // disagreed with issuance — false for every self-scope while
+            // GenerateAccessToken granted them unconditionally, and true for
+            // client-only plain scopes (bypass) which the policy rejects in
+            // user flows.
+            var result = await _scopePolicy.ValidateScopesAsync(user, client, [scope], ScopeFlow.UserAuthCode);
+            return result.Granted.Contains(scope);
         }
 
         // ── Session Token (Internal ar-auth session) ────────────────

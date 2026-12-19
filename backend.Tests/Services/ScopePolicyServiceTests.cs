@@ -57,6 +57,18 @@ public class ScopePolicyServiceTests
         _db.SaveChanges();
     }
 
+    private void DefineTrust(string scopeName, string targetClientId = "notesapp", bool isApproved = true, string requestingClientId = "trillium")
+    {
+        _db.CrossAppTrusts.Add(new CrossAppTrust
+        {
+            RequestingClientId = requestingClientId,
+            TargetClientId = targetClientId,
+            ScopeName = scopeName,
+            IsApproved = isApproved
+        });
+        _db.SaveChanges();
+    }
+
     [Theory]
     [InlineData("openid")]
     [InlineData("profile")]
@@ -483,6 +495,298 @@ public class ScopePolicyServiceTests
         // Act
         var authorized = await tokenService.IsScopeAuthorizedAsync(
             _user, ClientAllowing("api://trillium/user"), "api://trillium/user");
+
+        // Assert
+        Assert.False(authorized);
+    }
+
+    // ── T4: cross-app api://<other-client>/<name> scopes ───────────────────
+    // Ported from the trust + assignment checks in GenerateAccessToken and
+    // IsScopeAuthorizedAsync, plus Plan 2 hardening: the target definition
+    // must exist and the full api:// form must be on the requesting client's
+    // AllowedScopes.
+
+    [Fact]
+    public async Task CrossScope_TrustedAssignedAllowlisted_IsGranted()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task CrossScope_AssignmentStoredAsFullForm_IsGranted()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "api://notesapp/read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task CrossScope_TrustedClientOnlyTargetScope_IsGrantedWithoutAssignment()
+    {
+        // Arrange — legacy cross-app semantics preserved: a client-only target
+        // scope is grantable to trusted requesting-client users.
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp", isClientOnly: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task CrossScope_TrustedAdminUser_IsGrantedWithoutAssignment()
+    {
+        // Arrange — global admin bypass, preserved from the legacy branch.
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+        var admin = new User { Id = "admin-1", Name = "Root", Email = "root@example.com", Roles = ["admin"] };
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            admin, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task CrossScope_NoTrust_IsRejected()
+    {
+        // Arrange — definition exists and user is assigned, but no trust row.
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("no approved trust for this scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_UnapprovedTrust_IsRejected()
+    {
+        // Arrange
+        DefineTrust("read", isApproved: false);
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("no approved trust for this scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_TrustForDifferentScopeName_IsRejected()
+    {
+        // Arrange — trust exists, but for "write", not "read".
+        DefineTrust("write");
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("no approved trust for this scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_TrustedButUndefinedTargetScope_IsRejected()
+    {
+        // Arrange — trust row exists, but no ApplicationScopes definition on target.
+        DefineTrust("read");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("undefined scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_NotAllowlisted_IsRejected()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("openid"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("scope is not in the client's AllowedScopes", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_Unassigned_IsRejected()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("user is not assigned this scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_TargetAdminApprovedButUnassigned_IsRejected()
+    {
+        // Arrange — pins legacy semantics: cross-app has no IsAdminApproved
+        // fallback on the target definition (unlike plain/self scopes).
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp", isAdminApproved: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("user is not assigned this scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_ClientCredentials_TrustedClientOnlyTarget_IsGranted()
+    {
+        // Arrange — mirrors GenerateClientAccessToken's cross-app grantable set.
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp", isClientOnly: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            user: null, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.ClientCredentials);
+
+        // Assert
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public async Task CrossScope_ClientCredentials_TrustedNonClientOnlyTarget_IsRejected()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            user: null, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.ClientCredentials);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("scope is not a client-only scope", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task CrossScope_UserFlowWithoutUser_IsRejected()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp", isClientOnly: true);
+
+        // Act
+        var result = await _sut.ValidateScopesAsync(
+            user: null, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
+
+        // Assert
+        Assert.Empty(result.Granted);
+        Assert.Equal("user flow requires a user", result.Rejected[0].Reason);
+    }
+
+    [Fact]
+    public async Task IsScopeAuthorizedAsync_CrossScope_DelegatesToPolicy()
+    {
+        // Arrange
+        DefineTrust("read");
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+        var tokenService = new TokenService(
+            _db, null!, null!, null!, NullLogger<TokenService>.Instance, _sut);
+
+        // Act
+        var authorized = await tokenService.IsScopeAuthorizedAsync(
+            _user, ClientAllowing("api://notesapp/read"), "api://notesapp/read");
+
+        // Assert
+        Assert.True(authorized);
+    }
+
+    [Fact]
+    public async Task IsScopeAuthorizedAsync_CrossScope_NoTrust_IsFalse()
+    {
+        // Arrange
+        DefineScope("read", clientId: "notesapp");
+        AssignScope(_user.Id, "read", clientId: "notesapp");
+        var tokenService = new TokenService(
+            _db, null!, null!, null!, NullLogger<TokenService>.Instance, _sut);
+
+        // Act
+        var authorized = await tokenService.IsScopeAuthorizedAsync(
+            _user, ClientAllowing("api://notesapp/read"), "api://notesapp/read");
+
+        // Assert
+        Assert.False(authorized);
+    }
+
+    [Fact]
+    public async Task IsScopeAuthorizedAsync_PlainClientOnlyScope_IsFalse()
+    {
+        // Arrange — pins the convergence change: the legacy inline branch
+        // granted client-only plain scopes (bypass); the policy rejects them
+        // in user flows.
+        DefineScope("svc:internal", isClientOnly: true);
+        AssignScope(_user.Id, "svc:internal");
+        var tokenService = new TokenService(
+            _db, null!, null!, null!, NullLogger<TokenService>.Instance, _sut);
+
+        // Act
+        var authorized = await tokenService.IsScopeAuthorizedAsync(
+            _user, ClientAllowing("svc:internal"), "svc:internal");
 
         // Assert
         Assert.False(authorized);
