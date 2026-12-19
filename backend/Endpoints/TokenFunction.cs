@@ -246,7 +246,7 @@ namespace backend.Endpoints
                 string? idToken = null;
                 if (scopesToUse.Contains("openid"))
                 {
-                   idToken = _tokenService.GenerateIdToken(user, client, nonce: validCode.Nonce ?? "", sid: sid);
+                   idToken = _tokenService.GenerateIdToken(user, client, nonce: validCode.Nonce ?? "", sid: sid, scopes: grantedScopes);
                 }
 
 
@@ -330,7 +330,7 @@ namespace backend.Endpoints
                 string? idToken = null;
                 if (grantedScopes != null && grantedScopes.Contains("openid"))
                 {
-                   idToken = _tokenService.GenerateIdToken(user, client, nonce: "", sid: sid);
+                   idToken = _tokenService.GenerateIdToken(user, client, nonce: "", sid: sid, scopes: grantedScopes);
                 }
 
 
@@ -495,7 +495,7 @@ namespace backend.Endpoints
                 string? idToken = null;
                 if (scopesToUse.Contains("openid"))
                 {
-                    idToken = _tokenService.GenerateIdToken(user, client, nonce: "", sid: sid);
+                    idToken = _tokenService.GenerateIdToken(user, client, nonce: "", sid: sid, scopes: grantedScopes);
                 }
 
                 return new OkObjectResult(new TokenResponse

@@ -19,7 +19,7 @@ namespace backend.Services
         /// explicit revocation and as the response to refresh-token replay.
         /// </summary>
         Task RevokeSessionAsync(string sid);
-        string GenerateIdToken(User user, Client client, string nonce = "", string? sid = null);
+        string GenerateIdToken(User user, Client client, string nonce = "", string? sid = null, string scopes = "");
         Task<bool> IsScopeAuthorizedAsync(User user, Client client, string scope);
 
         // ── Session Token (Internal ar-auth session) ──

@@ -499,7 +499,7 @@ namespace backend.Services
 
         // ── ID Token ────────────────────────────────────────────────
 
-        public string GenerateIdToken(User user, Client client, string nonce = "", string? sid = null)
+        public string GenerateIdToken(User user, Client client, string nonce = "", string? sid = null, string scopes = "")
         {
             var key = _rsaKeyService.GetSigningKey();
 
@@ -530,6 +530,15 @@ namespace backend.Services
                 claims.Add(new Claim("sid", sid));
             }
 
+            // Granted scopes so clients that need scope-gating (e.g. BFFs) can read
+            // them directly from the ID token. Only emitted when non-empty, mirroring
+            // the nonce pattern above: an empty claim invites strict-validator
+            // objections (oauth4webapi-based RPs) for no benefit. Reflects the scopes
+            // granted at issuance — observability only, not enforced here.
+            if (!string.IsNullOrEmpty(scopes))
+            {
+                claims.Add(new Claim("scope", scopes));
+            }
 
 
             var tokenDescriptor = new SecurityTokenDescriptor
