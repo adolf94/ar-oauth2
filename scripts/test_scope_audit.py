@@ -45,8 +45,8 @@ def fixture():
             {"UserId": "user-1", "ClientId": "trillium", "Scope": "user"},
         ],
         "users": [
-            {"id": "user-1", "Roles": []},
-            {"id": "user-2", "Roles": []},
+            {"id": "user-1", "Email": "ada@example.com", "Roles": []},
+            {"id": "user-2", "Email": "bob@example.com", "Roles": []},
         ],
         "auth_codes": [
             {"ClientId": "trillium", "UserId": "user-1",
@@ -89,6 +89,10 @@ def test_section_b_in_use_scopes_failing_policy():
     # not create a second garbage source beyond the auth code
     garbage = [f for f in report["in_use"] if f["scope"] == "api://trillium/garbage"]
     assert garbage[0]["sources"] == ["auth_code"]
+    # findings resolve user ids to emails
+    assert garbage[0]["users"] == ["ada@example.com"]
+    unassigned = [f for f in report["in_use"] if f["scope"] == "api://notesapp/read"][0]
+    assert unassigned["users"] == ["bob@example.com"]
 
 
 def test_section_c_admin_approved_implicit_not_allowlisted():
@@ -108,6 +112,7 @@ def test_pats_flagged():
     got = {(f["scope"], f["reason"]) for f in report["pats"]}
     assert ("api://trillium/nope", "undefined scope") in got
     assert ("api://trillium/user", "scope does not allow PAT use") in got
+    assert all(f["user"] == "ada@example.com" for f in report["pats"])
 
 
 def test_cross_scope_allowlist_not_required():
@@ -119,7 +124,7 @@ def test_cross_scope_allowlist_not_required():
     data["tokens"].append(
         {"ClientId": "trillium", "UserId": "user-1", "Scopes": "api://notesapp/read", "RotatedAt": None})
     report = sa.audit(data)
-    assert not [f for f in report["in_use"] if f["scope"] == "api://notesapp/read" and "user-1" in f["users"]]
+    assert not [f for f in report["in_use"] if f["scope"] == "api://notesapp/read" and "ada@example.com" in f["users"]]
 
 
 def test_clean_fixture_has_no_findings():
@@ -128,7 +133,7 @@ def test_clean_fixture_has_no_findings():
         "scopes": [{"ClientId": "app", "Name": "user", "IsAdminApproved": True, "IsClientOnly": False, "AllowPat": True}],
         "trusts": [],
         "assignments": [{"UserId": "u1", "ClientId": "app", "Scope": "user"}],
-        "users": [{"id": "u1", "Roles": []}],
+        "users": [{"id": "u1", "Email": "ada@example.com", "Roles": []}],
         "auth_codes": [{"ClientId": "app", "UserId": "u1", "Scopes": "openid api://app/user"}],
         "tokens": [],
         "pats": [],

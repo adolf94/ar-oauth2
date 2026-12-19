@@ -90,6 +90,14 @@ class Data:
         }
         # EF Cosmos serializes the key as native "id" on Users (no "Id" property case).
         self.user_roles = {(u.get("Id") or u.get("id")): u.get("Roles") or [] for u in raw.get("users", [])}
+        self.user_emails = {
+            (u.get("Id") or u.get("id")): u.get("Email") or (u.get("Id") or u.get("id"))
+            for u in raw.get("users", [])
+        }
+
+    def user_label(self, user_id):
+        """Email for display in findings; falls back to the raw id (e.g. deleted users)."""
+        return self.user_emails.get(user_id, user_id)
 
     def definition(self, client_id, name):
         return self.defs.get((client_id, name))
@@ -204,7 +212,7 @@ def audit(raw):
             "scope": scope,
             "reason": reason,
             "sources": sorted(hit["sources"]),
-            "users": sorted(u for u in hit["users"] if u),
+            "users": sorted(data.user_label(u) for u in hit["users"] if u),
         })
 
     # C/D. Definition-level allowlist gaps.
@@ -232,7 +240,7 @@ def audit(raw):
             if reason:
                 report["pats"].append({
                     "pat": pat.get("Name", pat.get("Id", "")),
-                    "user": pat.get("UserId", ""),
+                    "user": data.user_label(pat.get("UserId", "")),
                     "scope": scope,
                     "reason": reason,
                 })

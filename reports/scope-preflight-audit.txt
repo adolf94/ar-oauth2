@@ -1,25 +1,24 @@
 
 RESULT: FINDINGS — resolve before deploying fail-closed enforcement.
 
-A. AllowedScopes referencing undefined scopes / missing trusts: 2
-  {'client': 'ar-auth-management', 'scope': 'manage', 'reason': 'undefined scope'}
+A. AllowedScopes referencing undefined scopes / missing trusts: 1
   {'client': 'ar-auth-system', 'scope': 'manage', 'reason': 'undefined scope'}
 
 B. In-use scopes that would fail the policy: 14
-  {'client': 'acn-coaching-app', 'scope': 'User.Read', 'reason': 'undefined scope', 'sources': ['auth_code'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
-  {'client': 'ar-auth-management', 'scope': 'admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
-  {'client': 'ar-auth-management', 'scope': 'manage', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
-  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['b4063d68-8fd8-4160-93e7-08dd27ea2bb8', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
-  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/guarantor', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['b4063d68-8fd8-4160-93e7-08dd27ea2bb8', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'acn-coaching-app', 'scope': 'User.Read', 'reason': 'undefined scope', 'sources': ['auth_code'], 'users': ['adolf.rey.along@gmail.com']}
+  {'client': 'ar-auth-management', 'scope': 'admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376', 'ar.klassx.mobile@gmail.com']}
+  {'client': 'ar-auth-management', 'scope': 'manage', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376', 'adolf.rey.along@gmail.com', 'ar.klassx.mobile@gmail.com']}
+  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'paulgomez080694@gmail.com']}
+  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/guarantor', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'paulgomez080694@gmail.com']}
   {'client': 'ar-loans-app', 'scope': 'api://ar-loans-app/admin', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376']}
   {'client': 'ar-loans-app', 'scope': 'api://ar-loans-app/guarantor', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376']}
-  {'client': 'cron-agent-ui', 'scope': 'api:\\\\cron-agent\\user', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
-  {'client': 'karaoke-app', 'scope': 'api://karaoke-app/device:setup', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
-  {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['17304da6-cd41-47be-9251-feec0ef89bcd', '25f07e0d-8402-4084-80f5-29591fa2249d', '3d89a41e-cedb-4ad7-84cc-f3e480c3ef39', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
-  {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/user', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['17304da6-cd41-47be-9251-feec0ef89bcd', '25f07e0d-8402-4084-80f5-29591fa2249d', '3d89a41e-cedb-4ad7-84cc-f3e480c3ef39', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
-  {'client': 'network-gatekeeper', 'scope': 'api://network-gatekeeper/admin', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
-  {'client': 'speedtest', 'scope': 'api://speedtest/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
-  {'client': 'stream-app', 'scope': 'api://stream-app/stream', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', 'e6af272a-ab93-4e66-b1f0-6373da000c03']}
+  {'client': 'cron-agent-ui', 'scope': 'api:\\\\cron-agent\\user', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
+  {'client': 'karaoke-app', 'scope': 'api://karaoke-app/device:setup', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
+  {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'babyrheyabad@gmail.com', 'nereycabad@gmail.com', 'ptc.babyrheyabad@gmail.com']}
+  {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/user', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'babyrheyabad@gmail.com', 'nereycabad@gmail.com', 'ptc.babyrheyabad@gmail.com']}
+  {'client': 'network-gatekeeper', 'scope': 'api://network-gatekeeper/admin', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
+  {'client': 'speedtest', 'scope': 'api://speedtest/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
+  {'client': 'stream-app', 'scope': 'api://stream-app/stream', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com', 'gufopeguva@gmail.com']}
 
 C. Admin-approved scopes no longer auto-minted (not allowlisted): 5
   {'client': 'ar-auth-management', 'scope': 'api://ar-auth-management/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
