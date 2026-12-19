@@ -204,10 +204,10 @@ namespace backend.Services
                 return;
             }
 
-            // No AllowedScopes check for cross-app scopes (decision revised at
-            // T8 pre-flight): an approved CrossAppTrust for this exact scope
-            // is the requesting client's opt-in, superseding allowlist
-            // duplication. Plain/self scopes remain allowlist-gated.
+            // No AllowedScopes check: an approved CrossAppTrust for this exact
+            // scope is the requesting client's opt-in (T8 revision; plain/self
+            // scopes likewise treat a definition on the requesting client as
+            // the opt-in). AllowedScopes is no longer enforced anywhere.
             if (flow == ScopeFlow.ClientCredentials)
             {
                 if (definition.IsClientOnly != true)
@@ -234,9 +234,10 @@ namespace backend.Services
         /// <summary>
         /// Self-referencing api:// scopes (T3): the target is the requesting
         /// client itself. Same gates as plain scopes — definition must exist
-        /// for this client, the full api:// form must be on AllowedScopes,
-        /// then user assignment (bare name or full form; assignments store
-        /// the admin-entered string verbatim) or IsAdminApproved. Replaces
+        /// for this client (definition on the requesting client is the
+        /// opt-in; no separate AllowedScopes check — T8 simplification), then
+        /// user assignment (bare name or full form; assignments store the
+        /// admin-entered string verbatim) or IsAdminApproved. Replaces
         /// the legacy unconditional grant in GenerateAccessToken.
         /// </summary>
         private static void EvaluateSelfReferencingApiScope(
@@ -260,12 +261,6 @@ namespace backend.Services
             if (definition == null)
             {
                 rejected.Add(new ScopeRejection(scope, "undefined scope"));
-                return;
-            }
-
-            if (!client.AllowedScopes.Contains(scope))
-            {
-                rejected.Add(new ScopeRejection(scope, "scope is not in the client's AllowedScopes"));
                 return;
             }
 
@@ -300,9 +295,10 @@ namespace backend.Services
 
         /// <summary>
         /// Plain scopes in user flows (T2) — ported from the non-api:// branch
-        /// of TokenService.IsScopeAuthorizedAsync, with two deliberate changes
-        /// from Plan 2: the scope must exist in ApplicationScopes and be on the
-        /// client's AllowedScopes, and client-only scopes are rejected (the
+        /// of TokenService.IsScopeAuthorizedAsync, with Plan 2 changes: the
+        /// scope must exist in ApplicationScopes (a definition on the
+        /// requesting client is the opt-in — no separate AllowedScopes check,
+        /// T8 simplification), and client-only scopes are rejected (the
         /// legacy branch granted them via a bypass; user sessions strip them
         /// at issuance anyway, so rejecting is the honest signal).
         /// </summary>
@@ -318,12 +314,6 @@ namespace backend.Services
             if (definition == null)
             {
                 rejected.Add(new ScopeRejection(scope, "undefined scope"));
-                return;
-            }
-
-            if (!client.AllowedScopes.Contains(scope))
-            {
-                rejected.Add(new ScopeRejection(scope, "scope is not in the client's AllowedScopes"));
                 return;
             }
 
@@ -344,8 +334,9 @@ namespace backend.Services
 
         /// <summary>
         /// Plain scopes for client_credentials: only client-only definitions
-        /// on the client's allowlist are grantable (mirrors the grantable set
-        /// GenerateClientAccessToken computes today).
+        /// are grantable (mirrors the grantable set
+        /// GenerateClientAccessToken computes today; definition on the
+        /// requesting client is the opt-in).
         /// </summary>
         private static void EvaluatePlainScopeClientCredentials(
             string scope,
@@ -358,12 +349,6 @@ namespace backend.Services
             if (definition == null)
             {
                 rejected.Add(new ScopeRejection(scope, "undefined scope"));
-                return;
-            }
-
-            if (!client.AllowedScopes.Contains(scope))
-            {
-                rejected.Add(new ScopeRejection(scope, "scope is not in the client's AllowedScopes"));
                 return;
             }
 

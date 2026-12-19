@@ -1,43 +1,16 @@
 
 RESULT: FINDINGS — resolve before deploying fail-closed enforcement.
 
-A. AllowedScopes referencing undefined scopes / missing trusts: 1
-  {'client': 'ar-auth-system', 'scope': 'manage', 'reason': 'undefined scope'}
-
-B. In-use scopes that would fail the policy: 14
+1. In-use scopes that would fail the policy: 10
   {'client': 'acn-coaching-app', 'scope': 'User.Read', 'reason': 'undefined scope', 'sources': ['auth_code'], 'users': ['adolf.rey.along@gmail.com']}
   {'client': 'ar-auth-management', 'scope': 'admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376', 'ar.klassx.mobile@gmail.com']}
   {'client': 'ar-auth-management', 'scope': 'manage', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376', 'adolf.rey.along@gmail.com', 'ar.klassx.mobile@gmail.com']}
   {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'paulgomez080694@gmail.com']}
   {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/guarantor', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'paulgomez080694@gmail.com']}
-  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-app/admin', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376']}
-  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-app/guarantor', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376']}
   {'client': 'cron-agent-ui', 'scope': 'api:\\\\cron-agent\\user', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
-  {'client': 'karaoke-app', 'scope': 'api://karaoke-app/device:setup', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
   {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/admin', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'babyrheyabad@gmail.com', 'nereycabad@gmail.com', 'ptc.babyrheyabad@gmail.com']}
   {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/user', 'reason': 'user is not assigned this scope', 'sources': ['auth_code', 'live_token'], 'users': ['ar.klassx.mobile@gmail.com', 'babyrheyabad@gmail.com', 'nereycabad@gmail.com', 'ptc.babyrheyabad@gmail.com']}
   {'client': 'network-gatekeeper', 'scope': 'api://network-gatekeeper/admin', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
-  {'client': 'speedtest', 'scope': 'api://speedtest/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com']}
-  {'client': 'stream-app', 'scope': 'api://stream-app/stream', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['adolf.rey.along@gmail.com', 'gufopeguva@gmail.com']}
+  {'client': 'stream-app', 'scope': 'api://stream-app/stream', 'reason': 'user is not assigned this scope', 'sources': ['live_token'], 'users': ['adolf.rey.along@gmail.com']}
 
-C. Admin-approved scopes no longer auto-minted (not allowlisted): 5
-  {'client': 'ar-auth-management', 'scope': 'api://ar-auth-management/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
-  {'client': 'ar-auth-system', 'scope': 'api://ar-auth-system/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
-  {'client': 'ar-go-api', 'scope': 'api://ar-go-api/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
-  {'client': 'kuryente-api', 'scope': 'api://kuryente-api/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
-  {'client': 'rides-api', 'scope': 'api://rides-api/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
-
-D. Client-only scopes excluded from client-credentials (not allowlisted): 11
-  {'client': 'ar-auth-management', 'scope': 'api://ar-auth-management/users:read:all', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'ar-go-api', 'scope': 'api://ar-go-api/links:on_behalf', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/accounts:read', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/cron:execute', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/ingestions:read', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/transactions:create', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/transactions:delete:self', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/transactions:read:self', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'finance-app2', 'scope': 'api://finance-app2/cron:execute', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'ws-server', 'scope': 'api://ws-server/app:publisher', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-  {'client': 'ws-server', 'scope': 'api://ws-server/app_publish', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
-
-E. PAT scopes undefined / not AllowPat: 0
+2. PAT scopes undefined / not AllowPat: 0

@@ -200,9 +200,10 @@ public class ScopePolicyServiceTests
     }
 
     [Fact]
-    public async Task PlainScope_NotInClientAllowedScopes_IsRejected()
+    public async Task PlainScope_NotInClientAllowedScopes_IsGrantedViaDefinition()
     {
-        // Arrange — defined and assigned, but not on this client's allowlist.
+        // Arrange — T8 simplification: a definition on the requesting client
+        // is the opt-in; AllowedScopes no longer gates plain/self scopes.
         DefineScope("manage:notes", isAdminApproved: true);
         AssignScope(_user.Id, "manage:notes");
 
@@ -211,8 +212,8 @@ public class ScopePolicyServiceTests
             _user, ClientAllowing("openid"), ["manage:notes"], ScopeFlow.UserAuthCode);
 
         // Assert
-        Assert.Empty(result.Granted);
-        Assert.Equal("scope is not in the client's AllowedScopes", result.Rejected[0].Reason);
+        Assert.Equal(["manage:notes"], result.Granted);
+        Assert.Empty(result.Rejected);
     }
 
     [Fact]
@@ -373,9 +374,10 @@ public class ScopePolicyServiceTests
     }
 
     [Fact]
-    public async Task SelfRefScope_NotAllowlisted_IsRejected()
+    public async Task SelfRefScope_NotAllowlisted_IsGrantedViaDefinition()
     {
-        // Arrange — defined + assigned, but the full api:// form is not on AllowedScopes.
+        // Arrange — T8 simplification (same as plain): definition on the
+        // requesting client is the opt-in, full form need not be allowlisted.
         DefineScope("user", isAdminApproved: true);
 
         // Act
@@ -383,8 +385,8 @@ public class ScopePolicyServiceTests
             _user, ClientAllowing("user"), ["api://trillium/user"], ScopeFlow.UserAuthCode);
 
         // Assert
-        Assert.Empty(result.Granted);
-        Assert.Equal("scope is not in the client's AllowedScopes", result.Rejected[0].Reason);
+        Assert.Equal(["api://trillium/user"], result.Granted);
+        Assert.Empty(result.Rejected);
     }
 
     [Fact]

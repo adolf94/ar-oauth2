@@ -53,7 +53,7 @@ So even plain nonexistent scopes (no `api://` prefix) get minted if the client p
 ## Locked decisions
 
 1. Unknown/undefined scope → reject the whole request with `error=invalid_scope` (RFC 6749 §4.1.2.1 redirect at authorize; `invalid_scope` JSON at token). No silent filtering.
-2. `Client.AllowedScopes` becomes the enforced per-client allowlist for plain/self scopes: defined **and** listed. **Revised at T8 pre-flight:** cross-app scopes are exempt from the allowlist check — an approved `CrossAppTrust` for the exact scope is the opt-in (prod allowlists were never maintained for cross scopes; trust duplication dropped).
+2. `Client.AllowedScopes` is **not** enforced. **Revised twice at T8 pre-flight:** cross-app exempted first (approved `CrossAppTrust` = opt-in), then plain/self (definition on the requesting client = opt-in). Prod allowlists were never maintained beyond standard OIDC scopes; the field is vestigial.
 3. Code-borne scopes are **re-validated at the token endpoint**. The `authorizedByCode`/`authorizedByToken` short-circuits are removed. This makes scope revocation effective at next refresh (refresh re-issues access + ID tokens).
 4. **Fail-closed from day one** — no warn-only rollout period.
 

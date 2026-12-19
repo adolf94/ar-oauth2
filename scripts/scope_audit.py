@@ -7,21 +7,15 @@ Scope granting is fail-closed since Plan 2 (docs/plans/ar-auth-scope-work/):
 an authorize/token request scope must be defined in ApplicationScopes, on the
 client's AllowedScopes, and (for user flows) assigned/admin-approved/trusted.
 This read-only audit reports, grouped, everything in the current data that
-would now fail:
+would fail the scope policy (defined + trust where cross-app + assignment
+rules; AllowedScopes is no longer enforced anywhere — a definition on the
+requesting client, or an approved trust, is the opt-in):
 
-  A. allowlist          — AllowedScopes entries referencing undefined scopes
-                          (or cross-app scopes with no approved trust).
-  B. in_use             — scopes present on AuthCodes / live Tokens / PATs that
-                          would fail the user-flow policy today (undefined,
-                          not allowlisted, unassigned, client-only in a user
-                          token, no trust, malformed).
-  C. admin_approved_implicit — IsAdminApproved definitions whose full api://
-                          form is not on the owner's AllowedScopes: these used
-                          to auto-mint onto every user token and no longer do.
-  D. client_only_not_allowlisted — IsClientOnly definitions whose full api://
-                          form is not on the owner's AllowedScopes:
-                          client-credentials grant-all narrows accordingly.
-  E. pats               — PAT scopes with no definition anywhere, or whose
+  1. in_use             — scopes present on AuthCodes / live Tokens that would
+                          fail the user-flow policy today (undefined,
+                          unassigned, client-only in a user token, no trust,
+                          malformed).
+  2. pats               — PAT scopes with no definition anywhere, or whose
                           definition forbids PAT use (AllowPat=false).
 
 Exit code: 0 = clean, 1 = findings (use as a deploy gate).
@@ -113,10 +107,6 @@ class Data:
     def is_assigned(self, user_id, client_id, *forms):
         return any((user_id, client_id, f) in self.assignments for f in forms)
 
-    def allowlisted(self, client_id, scope):
-        client = self.clients.get(client_id)
-        return bool(client) and scope in (client.get("AllowedScopes") or [])
-
 
 def classify_user_scope(data, client_id, user_id, scope):
     """Mirror ScopePolicyService user-flow rules. Returns rejection reason or None."""
@@ -133,8 +123,6 @@ def classify_user_scope(data, client_id, user_id, scope):
             definition = data.definition(client_id, name)
             if definition is None:
                 return "undefined scope"
-            if not data.allowlisted(client_id, scope):
-                return "scope is not in the client's AllowedScopes"
             if definition.get("IsClientOnly"):
                 return "client-only scope cannot be granted in a user flow"
             if data.is_assigned(user_id, client_id, name, scope) or definition.get("IsAdminApproved"):
@@ -146,8 +134,7 @@ def classify_user_scope(data, client_id, user_id, scope):
         definition = data.definition(target, name)
         if definition is None:
             return "undefined scope"
-        # No allowlist check for cross-app (mirrors policy T8 revision):
-        # the approved trust is the requesting client's opt-in.
+        # No allowlist check anywhere (mirrors policy): definition/trust is the opt-in.
         if (
             data.is_assigned(user_id, target, name, scope)
             or definition.get("IsClientOnly")
@@ -160,8 +147,6 @@ def classify_user_scope(data, client_id, user_id, scope):
     definition = data.definition(client_id, scope)
     if definition is None:
         return "undefined scope"
-    if not data.allowlisted(client_id, scope):
-        return "scope is not in the client's AllowedScopes"
     if definition.get("IsClientOnly"):
         return "client-only scope cannot be granted in a user flow"
     if data.is_assigned(user_id, client_id, scope) or definition.get("IsAdminApproved"):
@@ -173,24 +158,11 @@ def audit(raw):
     """Pure audit over raw container documents -> findings report dict."""
     data = Data(raw)
     report = {
-        "allowlist": [],
         "in_use": [],
-        "admin_approved_implicit": [],
-        "client_only_not_allowlisted": [],
         "pats": [],
     }
 
-    # A. AllowedScopes referencing undefined scopes / missing trusts.
-    for client_id, client in sorted(data.clients.items()):
-        for entry in client.get("AllowedScopes") or []:
-            if entry in STANDARD_SCOPES:
-                continue
-            reason = _allowlist_reason(data, client_id, entry)
-            if reason:
-                report["allowlist"].append(
-                    {"client": client_id, "scope": entry, "reason": reason})
-
-    # B. In-use scopes that would fail the user-flow policy (grouped).
+    # 1. In-use scopes that would fail the user-flow policy (grouped).
     usage = {}  # (client, scope, reason) -> {"sources": set, "users": set}
     sources = [
         ("auth_code", raw.get("auth_codes", [])),
@@ -215,23 +187,7 @@ def audit(raw):
             "users": sorted(data.user_label(u) for u in hit["users"] if u),
         })
 
-    # C/D. Definition-level allowlist gaps.
-    for (client_id, name), definition in sorted(data.defs.items()):
-        full = f"api://{client_id}/{name}"
-        if data.allowlisted(client_id, full):
-            continue
-        if definition.get("IsAdminApproved") and not definition.get("IsClientOnly"):
-            report["admin_approved_implicit"].append({
-                "client": client_id, "scope": full,
-                "reason": "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)",
-            })
-        if definition.get("IsClientOnly"):
-            report["client_only_not_allowlisted"].append({
-                "client": client_id, "scope": full,
-                "reason": "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)",
-            })
-
-    # E. PAT scopes: undefined anywhere, or definition forbids PAT use.
+    # 2. PAT scopes: undefined anywhere, or definition forbids PAT use.
     for pat in raw.get("pats", []):
         for scope in split_scopes(pat.get("Scopes")):
             if scope in STANDARD_SCOPES:
@@ -245,26 +201,8 @@ def audit(raw):
                     "reason": reason,
                 })
 
-    report["has_findings"] = any(report[k] for k in
-                                  ("allowlist", "in_use", "admin_approved_implicit",
-                                   "client_only_not_allowlisted", "pats"))
+    report["has_findings"] = any(report[k] for k in ("in_use", "pats"))
     return report
-
-
-def _allowlist_reason(data, client_id, entry):
-    parsed = parse_api(entry)
-    if entry.startswith("api://") and parsed is None:
-        return "malformed api:// scope"
-    if parsed is not None:
-        target, name = parsed
-        if data.definition(target, name) is None:
-            return "undefined scope"
-        if target != client_id and not data.has_trust(client_id, target, name):
-            return "no approved trust for this scope"
-        return None
-    if data.definition(client_id, entry) is None:
-        return "undefined scope"
-    return None
 
 
 def _pat_reason(data, scope):
@@ -294,11 +232,8 @@ def fetch_all(database):
 
 def print_report(report):
     sections = [
-        ("A. AllowedScopes referencing undefined scopes / missing trusts", report["allowlist"]),
-        ("B. In-use scopes that would fail the policy", report["in_use"]),
-        ("C. Admin-approved scopes no longer auto-minted (not allowlisted)", report["admin_approved_implicit"]),
-        ("D. Client-only scopes excluded from client-credentials (not allowlisted)", report["client_only_not_allowlisted"]),
-        ("E. PAT scopes undefined / not AllowPat", report["pats"]),
+        ("1. In-use scopes that would fail the policy", report["in_use"]),
+        ("2. PAT scopes undefined / not AllowPat", report["pats"]),
     ]
     for title, findings in sections:
         print(f"\n{title}: {len(findings)}")

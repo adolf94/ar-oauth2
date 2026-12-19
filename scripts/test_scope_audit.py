@@ -68,17 +68,6 @@ def reasons(findings):
     return {(f["scope"], f["reason"]) for f in findings}
 
 
-def test_sections_a_allowlist_undefined():
-    report = sa.audit(fixture())
-    got = reasons(report["allowlist"])
-    assert ("api://trillium/garbage", "undefined scope") in got
-    assert ("bogus-plain", "undefined scope") in got
-    # no definition and no trust for notesapp/write -> undefined (definition checked first)
-    assert ("api://notesapp/write", "undefined scope") in got
-    # everything else on the allowlist is fine
-    assert len(report["allowlist"]) == 3
-
-
 def test_section_b_in_use_scopes_failing_policy():
     report = sa.audit(fixture())
     got = reasons(report["in_use"])
@@ -93,18 +82,6 @@ def test_section_b_in_use_scopes_failing_policy():
     assert garbage[0]["users"] == ["ada@example.com"]
     unassigned = [f for f in report["in_use"] if f["scope"] == "api://notesapp/read"][0]
     assert unassigned["users"] == ["bob@example.com"]
-
-
-def test_section_c_admin_approved_implicit_not_allowlisted():
-    report = sa.audit(fixture())
-    scopes = {f["scope"] for f in report["admin_approved_implicit"]}
-    assert scopes == {"api://trillium/extra"}
-
-
-def test_section_d_client_only_not_allowlisted():
-    report = sa.audit(fixture())
-    scopes = {f["scope"] for f in report["client_only_not_allowlisted"]}
-    assert scopes == {"api://trillium/svc"}
 
 
 def test_pats_flagged():
@@ -140,15 +117,12 @@ def test_clean_fixture_has_no_findings():
     }
     report = sa.audit(clean)
     assert report["has_findings"] is False
-    for key in ("allowlist", "in_use", "admin_approved_implicit", "client_only_not_allowlisted", "pats"):
+    for key in ("in_use", "pats"):
         assert report[key] == [], key
 
 
 if __name__ == "__main__":
-    test_sections_a_allowlist_undefined()
     test_section_b_in_use_scopes_failing_policy()
-    test_section_c_admin_approved_implicit_not_allowlisted()
-    test_section_d_client_only_not_allowlisted()
     test_pats_flagged()
     test_cross_scope_allowlist_not_required()
     test_clean_fixture_has_no_findings()

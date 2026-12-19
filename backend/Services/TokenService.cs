@@ -52,7 +52,7 @@ namespace backend.Services
             // Legacy convenience, now policy-gated: admin-approved scopes for
             // this client ride every user token as implicit candidates (in
             // full api:// form, as before). They mint only if the policy
-            // grants them (defined + allowlisted + not client-only).
+            // grants them (defined + not client-only).
             var clientScopes = await _dbContext.ApplicationScopes
                 .Where(s => s.ClientId == client.ClientId)
                 .ToListAsync();
@@ -156,8 +156,8 @@ namespace backend.Services
             {
                 // No specific scopes requested: candidates are all client-only
                 // scopes (own + trusted cross-app) in api:// form, as before —
-                // but now policy-gated (definition + allowlist), which can
-                // narrow the legacy grant-all set. Surfaced by the T8 audit.
+                // but now policy-gated (definition + trust), matching the
+                // legacy grantable set by construction.
                 var clientOnlyScopes = (await _dbContext.ApplicationScopes
                     .Where(s => s.ClientId == client.ClientId && s.IsClientOnly == true)
                     .Select(s => new { s.ClientId, s.Name })

@@ -179,10 +179,10 @@ public class GenerateAccessTokenTests : IDisposable
     }
 
     [Fact]
-    public async Task AdminApprovedScope_NotAllowlisted_IsNotAutoGranted()
+    public async Task AdminApprovedScope_NotAllowlisted_IsAutoGrantedViaDefinition()
     {
-        // Arrange — fail-closed pin: implicit auto-grant no longer bypasses
-        // the allowlist (real-world impact is audited in T8).
+        // Arrange — T8 simplification: definition on the requesting client is
+        // the opt-in, so the implicit auto-grant mints without an allowlist entry.
         DefineScope("user", isAdminApproved: true);
         _client.AllowedScopes.Remove("api://trillium/user");
 
@@ -190,7 +190,7 @@ public class GenerateAccessTokenTests : IDisposable
         var (_, scopes) = await _sut.GenerateAccessToken(_user, _client, "openid");
 
         // Assert
-        Assert.Equal("openid", scopes);
+        Assert.Contains("api://trillium/user", scopes.Split(' '));
     }
 
     [Fact]
@@ -272,10 +272,10 @@ public class GenerateAccessTokenTests : IDisposable
     }
 
     [Fact]
-    public async Task ClientToken_EmptyRequest_GrantsOnlyAllowlistedClientOnlyScopes()
+    public async Task ClientToken_EmptyRequest_GrantsAllDefinedClientOnlyScopes()
     {
-        // Arrange — own client-only (allowlisted), own client-only (not
-        // allowlisted), trusted cross-app client-only (allowlisted).
+        // Arrange — own client-only scopes + trusted cross-app client-only;
+        // definitions are the opt-in (T8 simplification), allowlist unused.
         _client.AllowedScopes.Add("api://trillium/svc");
         DefineScope("svc", isClientOnly: true);
         DefineScope("hidden", isClientOnly: true);
@@ -289,7 +289,7 @@ public class GenerateAccessTokenTests : IDisposable
         var granted = scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Assert.Contains("api://trillium/svc", granted);
         Assert.Contains("api://notesapp/read", granted);
-        Assert.DoesNotContain("api://trillium/hidden", granted);
+        Assert.Contains("api://trillium/hidden", granted);
         Assert.Contains("notesapp", Decode(token).Audiences);
     }
 
