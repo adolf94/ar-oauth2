@@ -39,13 +39,14 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
 
 ## Phase 2 — Enforcement wiring
 
-- [ ] **T5 — Issuance backstop** (M, depends T2–T4)
-  - `GenerateAccessToken`/`GenerateClientAccessToken` re-validate via the policy; ungrantable scopes dropped + logged, never minted, regardless of source.
-  - Batch DB reads (load scopes/assignments/trusts once per request; extend existing pattern).
-  - Tests via InMemory `AppDbContext` with seeded fixtures.
-  - Files: `TokenService.cs`, `backend.Tests`.
+- [x] **T5 — Issuance backstop** (M, depends T2–T4)
+  - `GenerateAccessToken` rewired: requested scopes + admin-approved implicit candidates (full api:// form, as legacy) → single policy call (`UserAuthCode`); only granted scopes minted, rejections logged. Legacy inline validation deleted incl. the self-scope `continue` bypass, client-only pre-filter, and duplicate cross-app checks. Role claims now reflect only the granted set (legacy added every assignment regardless of grant); audiences derive from granted api:// targets.
+  - Admin-approved auto-grant preserved **through the policy**: implicit candidates mint only when defined + allowlisted + not client-only. Not-allowlisted implicit scopes no longer auto-mint (fail-closed change; T8 audit surfaces affected clients).
+  - `GenerateClientAccessToken` rewired the same way (`ClientCredentials` flow). Empty-request grant-all preserved as candidate generation (own + trusted cross-app client-only, api:// form) but now policy-gated — can narrow legacy set; T8 audits.
+  - Tests (14 new, RED first: 6 failing on legacy): valid verbatim, bogus self dropped, unassigned self dropped, client-only plain dropped, undefined plain dropped, admin-approved implicit ✓/✗(allowlist), cross trusted+aud ✓, cross untrusted ✗+no aud, assigned-not-requested role pin, client-token ×4 (api-form grant, non-client-only dropped, empty-request allowlist filtering, untrusted cross dropped).
+  - Files: `TokenService.cs`, `backend.Tests/Services/GenerateAccessTokenTests.cs`.
 
-- [x] **T6 — Authorize-boundary gate** (M, depends T2–T4) — done ahead of T5 per instruction; T5 issuance backstop still pending.
+- [x] **T6 — Authorize-boundary gate** (M, depends T2–T4)
   - Shared `ScopeGate` helper (`backend/Services/ScopeGate.cs`): splits scope string, runs policy; unknown client (prototype) ⇒ standard OIDC scopes only, non-standard fails closed.
   - Gate wired before `CreateAuthCodeAsync` at all five sites: `AuthorizeFunction` skip_prompt (redirect `/error?error=invalid_scope`, prototypes included), `LoginFunction`, `GoogleOAuthFunction` callback, `PasskeyFunction`, `TelegramOAuthFunction` callback (JSON `invalid_scope` otherwise). Rejecting abandons the batch (no commit) = fail closed. Added `IUserService`/`IScopePolicy`/`IClientService` injections where missing.
   - Tests (15 new): `ScopeGate` ×5 (known valid/bogus, unknown-client standard/non-standard, empty) + `AuthorizeFunction` skip_prompt ×5 with fakes (valid→code, bogus→invalid_scope+no code, unassigned→invalid_scope, prototype standard→code, prototype non-standard→invalid_scope). Endpoint tests added for Passkey (fake IPasswordlessClient) and Telegram callback (fake HTTP handler + test-RSA relay JWT) plus AuthorizeFunction; shared fakes in `backend.Tests/Fakes/`. Remaining gap: LoginFunction/GoogleOAuthFunction endpoint tests are blocked by static `GoogleJsonWebSignature.ValidateAsync` (needs Google-signed tokens) — would require a prod-code seam; deferred.

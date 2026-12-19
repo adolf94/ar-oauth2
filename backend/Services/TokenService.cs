@@ -42,86 +42,37 @@ namespace backend.Services
         {
             var key = _rsaKeyService.GetSigningKey();
 
-            // 0. Fetch scope definitions to verify Client-Only restriction
+            // Issuance backstop (T5): the scope policy is the single source of
+            // truth. Only policy-granted scopes are minted — anything else
+            // reaching this method (stale codes, PATs, future paths) is dropped
+            // and logged, never minted. This replaces the legacy inline
+            // validation, including the unconditional self-scope grant.
+            var requestedScopes = scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+            // Legacy convenience, now policy-gated: admin-approved scopes for
+            // this client ride every user token as implicit candidates (in
+            // full api:// form, as before). They mint only if the policy
+            // grants them (defined + allowlisted + not client-only).
             var clientScopes = await _dbContext.ApplicationScopes
                 .Where(s => s.ClientId == client.ClientId)
                 .ToListAsync();
-
-            // Filter out any Client-Only scopes (User sessions cannot carry client-only permissions)
-            var finalScopesList = scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(s => !clientScopes.Any(cs => (cs.Name == s || cs.FullScopeName == s) && cs.IsClientOnly == true))
+            var implicitCandidates = clientScopes
+                .Where(s => s.IsAdminApproved && s.IsClientOnly != true)
+                .Select(s => s.FullScopeName)
+                .Where(full => !requestedScopes.Contains(full))
                 .ToList();
-            
-            // 1. Resolve and Validate Cross-App Scopes
-            var qualifiedScopes = finalScopesList.Where(s => s.StartsWith("api://")).ToList();
-            var validatedCrossScopes = new List<string>();
-            var trustedAudiences = new List<string>();
 
-            if (qualifiedScopes.Any())
+            var validation = await _scopePolicy.ValidateScopesAsync(
+                user, client, requestedScopes.Concat(implicitCandidates), ScopeFlow.UserAuthCode);
+
+            if (validation.Rejected.Count > 0)
             {
-                var trusts = await _dbContext.CrossAppTrusts
-                    .Where(t => t.RequestingClientId == client.ClientId && t.IsApproved)
-                    .ToListAsync();
-
-                foreach (var qs in qualifiedScopes)
-                {
-                    // Self-referencing scope: api://<clientId>/scope where clientId == requesting client
-                    // No cross-app trust record exists for self; allow it directly.
-                    var qsParts = qs.Substring(6).Split('/');
-                    var qsTargetClientId = qsParts.Length >= 1 ? qsParts[0] : string.Empty;
-                    if (qsTargetClientId == client.ClientId)
-                    {
-                        if (!trustedAudiences.Contains(client.ClientId))
-                            trustedAudiences.Add(client.ClientId);
-                        validatedCrossScopes.Add(qs);
-                        continue;
-                    }
-
-                    // Find if current client is trusted to request this specific scope
-                    var trust = trusts.FirstOrDefault(t => t.Matches(qs));
-                    if (trust != null)
-                    {
-                        if (!trustedAudiences.Contains(trust.TargetClientId))
-                            trustedAudiences.Add(trust.TargetClientId);
-
-                        // Now check if USER has this scope assigned for the TargetClient (or if it is AdminApproved for TargetClient)
-                        var isUserAuthorized = await _dbContext.UserClientScopes
-                            .Where(ucs => ucs.UserId == user.Id && ucs.ClientId == trust.TargetClientId && ucs.Scope == trust.ScopeName)
-                            .FirstOrDefaultAsync() != null;
-                        
-                        if (!isUserAuthorized)
-                        {
-                            isUserAuthorized = await _dbContext.ApplicationScopes
-                                .Where(s => s.ClientId == trust.TargetClientId && s.Name == trust.ScopeName && s.IsClientOnly == true)
-                                .FirstOrDefaultAsync() != null;
-                        }
-
-                        // Admin Bypass: If user is a global admin, they are authorized for any trusted cross-app scope
-                        if (!isUserAuthorized && user.Roles.Contains("admin"))
-                        {
-                            isUserAuthorized = true;
-                        }
-
-                        if (isUserAuthorized)
-                        {
-                            validatedCrossScopes.Add(qs);
-                        }
-                    }
-                }
+                _logger.LogWarning("GenerateAccessToken dropped scope(s) for client {ClientId}, user {UserId}: {Rejections}",
+                    client.ClientId, user.Id,
+                    string.Join("; ", validation.Rejected.Select(r => $"{r.Scope}: {r.Reason}")));
             }
 
-            // Remove all qualified scopes that weren't validated
-            finalScopesList.RemoveAll(s => s.StartsWith("api://") && !validatedCrossScopes.Contains(s));
-
-            var adminApprovedScopes = clientScopes.Where(s => s.IsAdminApproved == true).Select(s => s.FullScopeName).ToList();
-
-            // Include Admin Approved scopes in the user session
-            foreach (var s in adminApprovedScopes)
-            {
-                if (!finalScopesList.Contains(s))
-                    finalScopesList.Add(s);
-            }
-
+            var finalScopesList = validation.Granted.ToList();
             var finalScopesString = string.Join(' ', finalScopesList.Distinct());
 
             var claims = new List<Claim>
@@ -150,42 +101,25 @@ namespace backend.Services
             foreach (var role in user.Roles)
                 claims.Add(new Claim(ClaimTypes.Role, role));
 
-            // 2. App-Specific Scopes (Manual User-level assignments)
-            var userLevelScopes = await _dbContext.UserClientScopes
-                .Where(ucs => ucs.UserId == user.Id && ucs.ClientId == client.ClientId)
-                .Select(ucs => ucs.Scope)
-                .ToListAsync();
-
-            foreach (var scope in userLevelScopes)
-            {
-                // Verify this is not a Client-Only scope (those cannot be applied to users)
-                var isClientOnly = clientScopes.Any(s => (s.Name == scope || s.FullScopeName == scope) && s.IsClientOnly == true);
-                if (!isClientOnly)
-                {
-                    claims.Add(new Claim(ClaimTypes.Role, scope));
-                }
-            }
-
-            // 3. Admin Approved Scopes as Roles (Auto-granted to users)
-            foreach (var scope in adminApprovedScopes)
+            // 2. Granted scopes as roles. Ties role claims to the policy-granted
+            // set (legacy added every assignment/admin-approved/cross scope
+            // regardless of what was granted on this token).
+            foreach (var scope in finalScopesList)
             {
                 if (!claims.Any(c => c.Type == ClaimTypes.Role && c.Value == scope))
                     claims.Add(new Claim(ClaimTypes.Role, scope));
             }
 
-            // 4. Validated Cross-App Scopes as Roles
-            foreach (var scope in validatedCrossScopes)
-            {
-                if (!claims.Any(c => c.Type == ClaimTypes.Role && c.Value == scope))
-                    claims.Add(new Claim(ClaimTypes.Role, scope));
-            }
-
-            // 5. Build Audiences list (Requesting Client + Target Clients for cross-app scopes)
+            // 3. Build Audiences list (Requesting Client + target clients of
+            // granted api:// scopes)
             var audiences = new List<string> { client.ClientId };
-            foreach (var aud in trustedAudiences)
+            foreach (var scope in finalScopesList)
             {
-                if (!audiences.Contains(aud))
-                    audiences.Add(aud);
+                if (ScopePolicyService.TryParseApiScope(scope, out var targetClientId, out _) &&
+                    !audiences.Contains(targetClientId))
+                {
+                    audiences.Add(targetClientId);
+                }
             }
 
             foreach (var aud in audiences)
@@ -211,55 +145,66 @@ namespace backend.Services
         {
             var key = _rsaKeyService.GetSigningKey();
             
-            // Fetch and map in-memory to avoid translation issue with FullScopeName computed property
-            var clientOnlyScopes = (await _dbContext.ApplicationScopes
-                .Where(s => s.ClientId == client.ClientId && s.IsClientOnly == true)
-                .Select(s => new { s.ClientId, s.Name })
-                .ToListAsync())
-                .Select(s => $"api://{s.ClientId}/{s.Name}")
+            // Issuance backstop (T5): candidates go through the scope policy
+            // (ClientCredentials flow) and only granted scopes are minted.
+            var requestedList = (requestedScopes ?? string.Empty)
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .ToList();
 
-            // 2. Fetch Cross-App Trusts and their associated IsClientOnly scopes
-            var trusts = await _dbContext.CrossAppTrusts
-                .Where(t => t.RequestingClientId == client.ClientId && t.IsApproved)
-                .ToListAsync();
-
-            var allowedCrossAppScopes = new List<string>();
-            if (trusts.Any())
+            List<string> candidates;
+            if (requestedList.Count == 0)
             {
-                var targetClientIds = trusts.Select(t => t.TargetClientId).Distinct().ToList();
-                var targetScopes = await _dbContext.ApplicationScopes
-                    .Where(s => targetClientIds.Contains(s.ClientId) && s.IsClientOnly == true)
+                // No specific scopes requested: candidates are all client-only
+                // scopes (own + trusted cross-app) in api:// form, as before —
+                // but now policy-gated (definition + allowlist), which can
+                // narrow the legacy grant-all set. Surfaced by the T8 audit.
+                var clientOnlyScopes = (await _dbContext.ApplicationScopes
+                    .Where(s => s.ClientId == client.ClientId && s.IsClientOnly == true)
+                    .Select(s => new { s.ClientId, s.Name })
+                    .ToListAsync())
+                    .Select(s => $"api://{s.ClientId}/{s.Name}")
+                    .ToList();
+
+                var trusts = await _dbContext.CrossAppTrusts
+                    .Where(t => t.RequestingClientId == client.ClientId && t.IsApproved)
                     .ToListAsync();
 
-                foreach (var trust in trusts)
+                var allowedCrossAppScopes = new List<string>();
+                if (trusts.Any())
                 {
-                    if (targetScopes.Any(s => s.ClientId == trust.TargetClientId && s.Name == trust.ScopeName))
+                    var targetClientIds = trusts.Select(t => t.TargetClientId).Distinct().ToList();
+                    var targetScopes = await _dbContext.ApplicationScopes
+                        .Where(s => targetClientIds.Contains(s.ClientId) && s.IsClientOnly == true)
+                        .ToListAsync();
+
+                    foreach (var trust in trusts)
                     {
-                        allowedCrossAppScopes.Add($"api://{trust.TargetClientId}/{trust.ScopeName}");
+                        if (targetScopes.Any(s => s.ClientId == trust.TargetClientId && s.Name == trust.ScopeName))
+                        {
+                            allowedCrossAppScopes.Add($"api://{trust.TargetClientId}/{trust.ScopeName}");
+                        }
                     }
                 }
-            }
 
-            var allAllowedScopes = clientOnlyScopes.Concat(allowedCrossAppScopes).ToList();
-
-            var finalScopesList = new List<string>();
-            if (string.IsNullOrEmpty(requestedScopes))
-            {
-                // If no specific scopes requested, grant all allowed Client-Only scopes (including trusted cross-app ones)
-                finalScopesList.AddRange(allAllowedScopes);
+                candidates = clientOnlyScopes.Concat(allowedCrossAppScopes).ToList();
             }
             else
             {
-                var requestedList = requestedScopes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                foreach (var s in requestedList)
-                {
-                    if (allAllowedScopes.Contains(s))
-                        finalScopesList.Add(s);
-                }
+                candidates = requestedList;
             }
 
-            var finalScopesString = string.Join(' ', finalScopesList.Distinct());
+            var validation = await _scopePolicy.ValidateScopesAsync(
+                user: null, client, candidates, ScopeFlow.ClientCredentials);
+
+            if (validation.Rejected.Count > 0)
+            {
+                _logger.LogWarning("GenerateClientAccessToken dropped scope(s) for client {ClientId}: {Rejections}",
+                    client.ClientId,
+                    string.Join("; ", validation.Rejected.Select(r => $"{r.Scope}: {r.Reason}")));
+            }
+
+            var finalScopesList = validation.Granted.Distinct().ToList();
+            var finalScopesString = string.Join(' ', finalScopesList);
 
             var claims = new List<Claim>
             {
