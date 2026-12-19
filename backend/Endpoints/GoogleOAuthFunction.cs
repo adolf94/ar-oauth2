@@ -34,6 +34,8 @@ namespace backend.Endpoints
         private readonly IRsaKeyService _rsaKeyService;
         private readonly ITokenService _tokenService;
         private readonly IDbHelper _dbHelper;
+        private readonly IClientService _clientService;
+        private readonly IScopePolicy _scopePolicy;
 
         public GoogleOAuthFunction(
             ILogger<GoogleOAuthFunction> logger,
@@ -43,7 +45,9 @@ namespace backend.Endpoints
             Configuration.AppConfig appConfig,
             IRsaKeyService rsaKeyService,
             ITokenService tokenService,
-            IDbHelper dbHelper)
+            IDbHelper dbHelper,
+            IClientService clientService,
+            IScopePolicy scopePolicy)
         {
             _logger = logger;
             _authCodeService = authCodeService;
@@ -53,6 +57,8 @@ namespace backend.Endpoints
             _rsaKeyService = rsaKeyService;
             _tokenService = tokenService;
             _dbHelper = dbHelper;
+            _clientService = clientService;
+            _scopePolicy = scopePolicy;
         }
 
         [Function("GoogleOAuthLogin")]
@@ -309,6 +315,17 @@ namespace backend.Endpoints
             if (!string.IsNullOrEmpty(linkedTelegramId))
             {
                  await _userService.LinkTelegramIdentityAsync(user, linkedTelegramId);
+            }
+
+            // Scope gate (T6): validate before minting the auth code.
+            // Rejecting abandons the batch (no commit) — fail closed.
+            var googleClient = await _clientService.GetByClientIdAsync(spClientId);
+            var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, googleClient, spScope);
+            if (ScopeGate.HasRejections(gate))
+            {
+                _logger.LogWarning("Google login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
+                    spClientId, user.Id, ScopeGate.DescribeRejections(gate));
+                return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
             }
 
             // 4. Generate Atlas Rig code

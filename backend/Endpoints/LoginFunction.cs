@@ -33,14 +33,18 @@ namespace backend.Endpoints
         private readonly IUserService _userService;
         private readonly ITokenService _tokenService;
         private readonly IDbHelper _dbHelper;
+        private readonly IClientService _clientService;
+        private readonly IScopePolicy _scopePolicy;
 
-        public LoginFunction(ILogger<LoginFunction> logger, IAuthCodeService authCodeService, IUserService userService, ITokenService tokenService, IDbHelper dbHelper)
+        public LoginFunction(ILogger<LoginFunction> logger, IAuthCodeService authCodeService, IUserService userService, ITokenService tokenService, IDbHelper dbHelper, IClientService clientService, IScopePolicy scopePolicy)
         {
             _logger = logger;
             _authCodeService = authCodeService;
             _userService = userService;
             _tokenService = tokenService;
             _dbHelper = dbHelper;
+            _clientService = clientService;
+            _scopePolicy = scopePolicy;
         }
 
         [Function("Login")]
@@ -89,6 +93,18 @@ namespace backend.Endpoints
                     
                     // Sync details from Google on every login (Name, Picture, etc.)
                     user.SyncIdentity("google", payload.Subject, payload.Subject, googleName, targetEmail, null, googlePicture);
+
+                    // Scope gate (T6): validate before minting the auth code.
+                    // Rejecting here abandons the batch (no commit), discarding
+                    // any deferred provisioning — fail closed.
+                    var loginClient = await _clientService.GetByClientIdAsync(loginReq.client_id);
+                    var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, loginClient, loginReq.scope);
+                    if (ScopeGate.HasRejections(gate))
+                    {
+                        _logger.LogWarning("Login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
+                            loginReq.client_id, user.Id, ScopeGate.DescribeRejections(gate));
+                        return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
+                    }
                     
                     // Generate authorization code
                     var authCode = await _authCodeService.CreateAuthCodeAsync(

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 using backend.DTOs;
+using backend.Models;
 using backend.Services;
 using System.Linq;
 
@@ -15,17 +16,23 @@ namespace backend.Endpoints
         private readonly IClientService _clientService;
         private readonly IAuthCodeService _authCodeService;
         private readonly ITokenService _tokenService;
+        private readonly IUserService _userService;
+        private readonly IScopePolicy _scopePolicy;
 
         public AuthorizeFunction(
             ILogger<AuthorizeFunction> logger, 
             IClientService clientService,
             IAuthCodeService authCodeService,
-            ITokenService tokenService)
+            ITokenService tokenService,
+            IUserService userService,
+            IScopePolicy scopePolicy)
         {
             _logger = logger;
             _clientService = clientService;
             _authCodeService = authCodeService;
             _tokenService = tokenService;
+            _userService = userService;
+            _scopePolicy = scopePolicy;
         }
 
         [Function("Authorize")]
@@ -54,9 +61,10 @@ namespace backend.Endpoints
             var isPrototype = (string?)req.Query["prototype"] == "true";
 
             // 2. Validate client_id and redirect_uri against the DB (Skip for prototypes)
+            Client? client = null;
             if (!isPrototype)
             {
-                var client = await _clientService.GetByClientIdAsync(request.client_id);
+                client = await _clientService.GetByClientIdAsync(request.client_id);
                 if (client == null)
                     return RedirectToError("unauthorized_client", "Unknown client_id.");
 
@@ -79,6 +87,22 @@ namespace backend.Endpoints
                 if (!string.IsNullOrEmpty(sessionUserId))
                 {
                     _logger.LogInformation("Bypassing login via skip_prompt=true for user {UserId}.", sessionUserId);
+
+                    // Scope gate (T6): validate before minting the auth code.
+                    // Prototypes may not have loaded the client above; resolve
+                    // it here (null ⇒ unknown client ⇒ standard scopes only).
+                    var sessionUser = await _userService.GetByIdAsync(sessionUserId);
+                    if (sessionUser != null)
+                    {
+                        client ??= await _clientService.GetByClientIdAsync(request.client_id);
+                        var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, sessionUser, client, request.scope);
+                        if (ScopeGate.HasRejections(gate))
+                        {
+                            _logger.LogWarning("Authorize rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
+                                request.client_id, sessionUserId, ScopeGate.DescribeRejections(gate));
+                            return RedirectToError("invalid_scope", $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}");
+                        }
+                    }
                     
                     var authCode = await _authCodeService.CreateAuthCodeAsync(
                         request.client_id,

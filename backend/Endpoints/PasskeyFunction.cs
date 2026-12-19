@@ -38,6 +38,8 @@ namespace backend.Endpoints
         private readonly IAuthCodeService _authCodeService;
         private readonly ITokenService _tokenService;
         private readonly IDbHelper _dbHelper;
+        private readonly IClientService _clientService;
+        private readonly IScopePolicy _scopePolicy;
 
         public PasskeyFunction(
             ILogger<PasskeyFunction> logger,
@@ -45,7 +47,9 @@ namespace backend.Endpoints
             IUserService userService,
             IAuthCodeService authCodeService,
             ITokenService tokenService,
-            IDbHelper dbHelper)
+            IDbHelper dbHelper,
+            IClientService clientService,
+            IScopePolicy scopePolicy)
         {
             _logger = logger;
             _passwordlessClient = passwordlessClient;
@@ -53,6 +57,8 @@ namespace backend.Endpoints
             _authCodeService = authCodeService;
             _tokenService = tokenService;
             _dbHelper = dbHelper;
+            _clientService = clientService;
+            _scopePolicy = scopePolicy;
         }
 
         [Function("PasskeyLogin")]
@@ -78,6 +84,16 @@ namespace backend.Endpoints
                 {
                     _logger.LogWarning("Passkey verified for User ID {UserId}, but user not found in database.", verifiedUser.UserId);
                     return new UnauthorizedObjectResult(new { error = "user_not_found" });
+                }
+
+                // Scope gate (T6): validate before minting the auth code.
+                var passkeyClient = await _clientService.GetByClientIdAsync(requestBody.client_id ?? string.Empty);
+                var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, passkeyClient, requestBody.scope);
+                if (ScopeGate.HasRejections(gate))
+                {
+                    _logger.LogWarning("Passkey login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
+                        requestBody.client_id, user.Id, ScopeGate.DescribeRejections(gate));
+                    return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
                 }
 
                 _dbHelper.BeginBatch();

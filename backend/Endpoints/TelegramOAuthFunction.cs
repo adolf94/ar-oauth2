@@ -29,6 +29,7 @@ namespace backend.Endpoints
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ITokenService _tokenService;
         private readonly IDbHelper _dbHelper;
+        private readonly IScopePolicy _scopePolicy;
 
         private const string RelayStateCookieName = "tg_relay_state";
 
@@ -41,7 +42,8 @@ namespace backend.Endpoints
             IRsaKeyService rsaKeyService,
             IHttpClientFactory httpClientFactory,
             ITokenService tokenService,
-            IDbHelper dbHelper)
+            IDbHelper dbHelper,
+            IScopePolicy scopePolicy)
         {
             _logger = logger;
             _authCodeService = authCodeService;
@@ -52,6 +54,7 @@ namespace backend.Endpoints
             _httpClientFactory = httpClientFactory;
             _tokenService = tokenService;
             _dbHelper = dbHelper;
+            _scopePolicy = scopePolicy;
         }
 
         [Function("AuthTelegramLogin")]
@@ -338,6 +341,17 @@ namespace backend.Endpoints
             if (!string.IsNullOrEmpty(linkedTelegramId) && linkedTelegramId != telegramId)
             {
                  await _userService.LinkTelegramIdentityAsync(user, linkedTelegramId);
+            }
+
+            // Scope gate (T6): validate before minting the auth code.
+            // Rejecting abandons the batch (no commit) — fail closed.
+            var telegramClient = await _clientService.GetByClientIdAsync(spClientId);
+            var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, telegramClient, spScope);
+            if (ScopeGate.HasRejections(gate))
+            {
+                _logger.LogWarning("Telegram login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
+                    spClientId, user.Id, ScopeGate.DescribeRejections(gate));
+                return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
             }
 
             // 5. Generate Atlas Rig code

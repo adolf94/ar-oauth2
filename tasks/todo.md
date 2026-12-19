@@ -45,10 +45,11 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
   - Tests via InMemory `AppDbContext` with seeded fixtures.
   - Files: `TokenService.cs`, `backend.Tests`.
 
-- [ ] **T6 — Authorize-boundary gate** (M, depends T2–T4)
-  - Validate before `CreateAuthCodeAsync` at all five call sites: `AuthorizeFunction` (incl. `isPrototype`), `LoginFunction`, `GoogleOAuthFunction`, `PasskeyFunction`, `TelegramOAuthFunction`.
-  - On failure: RFC 6749 §4.1.2.1 redirect `error=invalid_scope` (+ `state`); prototypes validate too.
-  - Files: 5 endpoint files, tests.
+- [x] **T6 — Authorize-boundary gate** (M, depends T2–T4) — done ahead of T5 per instruction; T5 issuance backstop still pending.
+  - Shared `ScopeGate` helper (`backend/Services/ScopeGate.cs`): splits scope string, runs policy; unknown client (prototype) ⇒ standard OIDC scopes only, non-standard fails closed.
+  - Gate wired before `CreateAuthCodeAsync` at all five sites: `AuthorizeFunction` skip_prompt (redirect `/error?error=invalid_scope`, prototypes included), `LoginFunction`, `GoogleOAuthFunction` callback, `PasskeyFunction`, `TelegramOAuthFunction` callback (JSON `invalid_scope` otherwise). Rejecting abandons the batch (no commit) = fail closed. Added `IUserService`/`IScopePolicy`/`IClientService` injections where missing.
+  - Tests (10 new): `ScopeGate` ×5 (known valid/bogus, unknown-client standard/non-standard, empty) + `AuthorizeFunction` skip_prompt ×5 with fakes (valid→code, bogus→invalid_scope+no code, unassigned→invalid_scope, prototype standard→code, prototype non-standard→invalid_scope). Login/Passkey/Google/Telegram callbacks share the tested gate; endpoint-level tests for those need heavy external fakes (Google token validation, Passwordless SDK) — deferred.
+  - Files: 5 endpoint files, `ScopeGate.cs`, `ScopePolicyService.cs` (`IsStandardOidcScope`), tests.
 
 - [ ] **T7 — Token-endpoint re-validation** (S, depends T5)
   - Remove `authorizedByCode.Contains(s)` / `authorizedByToken.Contains(s)` short-circuits (TokenFunction.cs:230/311); all scopes go through the policy; `invalid_scope` JSON on rejection. Makes revocation effective at next refresh.

@@ -18,6 +18,9 @@ namespace backend.Services
             "openid", "profile", "email", "offline_access"
         };
 
+        /// <summary>True for the standard OIDC scopes the policy always grants.</summary>
+        public static bool IsStandardOidcScope(string scope) => StandardOidcScopes.Contains(scope);
+
         private readonly AppDbContext _dbContext;
         private readonly ILogger<ScopePolicyService> _logger;
 
