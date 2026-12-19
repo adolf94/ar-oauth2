@@ -52,12 +52,11 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
   - Tests (15 new): `ScopeGate` ×5 (known valid/bogus, unknown-client standard/non-standard, empty) + `AuthorizeFunction` skip_prompt ×5 with fakes (valid→code, bogus→invalid_scope+no code, unassigned→invalid_scope, prototype standard→code, prototype non-standard→invalid_scope). Endpoint tests added for Passkey (fake IPasswordlessClient) and Telegram callback (fake HTTP handler + test-RSA relay JWT) plus AuthorizeFunction; shared fakes in `backend.Tests/Fakes/`. Remaining gap: LoginFunction/GoogleOAuthFunction endpoint tests are blocked by static `GoogleJsonWebSignature.ValidateAsync` (needs Google-signed tokens) — would require a prod-code seam; deferred.
   - Files: 5 endpoint files, `ScopeGate.cs`, `ScopePolicyService.cs` (`IsStandardOidcScope`), tests.
 
-- [ ] **T7 — Token-endpoint re-validation** (S, depends T5)
-  - Remove `authorizedByCode.Contains(s)` / `authorizedByToken.Contains(s)` short-circuits (TokenFunction.cs:230/311); all scopes go through the policy; `invalid_scope` JSON on rejection. Makes revocation effective at next refresh.
-  - Files: `TokenFunction.cs`, `backend.Tests`.
+- [x] **T7 — Token-endpoint re-validation** (S, depends T5)
+  - Removed `authorizedByCode.Contains(s)` / `authorizedByToken.Contains(s)` short-circuits (TokenFunction.cs code + refresh grants); requested scopes must pass `IsScopeAuthorizedAsync` (policy-backed). No-scope-param path unchanged: code/stored scopes flow to minting where T5 filters — revoked scopes drop from access/ID tokens at next refresh instead of failing the request.
 
-- [ ] **Checkpoint 2** — after T5–T7
-  - Full suite green; seeded test proves a bogus scope in an auth code cannot mint a token; valid Trilium-shaped request (`openid profile email api://trillium/user`) still passes end-to-end.
+- [x] **Checkpoint 2** — after T5–T7
+  - Full suite green (93 tests); build clean. Proven: bogus scope in an auth code cannot mint a token (TokenFunctionTests code-exchange case + GenerateAccessTokenTests drop cases); revoked scope requested at refresh → `invalid_scope`; Trilium-shaped request (`openid profile email api://trillium/user`, assigned/admin-approved + allowlisted) passes end-to-end at gate, endpoint, and minting layers.
 
 ## Phase 3 — Data, UI, deploy
 

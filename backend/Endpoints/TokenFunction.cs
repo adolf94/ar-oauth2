@@ -221,13 +221,16 @@ namespace backend.Endpoints
                 var scopesToUse = validCode.Scopes;
                 if (!string.IsNullOrEmpty(tokenReq.scope))
                 {
+                    // T7: requested scopes are re-validated through the policy
+                    // (IsScopeAuthorizedAsync delegates to IScopePolicy). The
+                    // auth code is NOT a trust anchor — a scope present in the
+                    // code (e.g. minted before the authorize gate, or since
+                    // revoked) no longer passes by containment alone.
                     var requestedScopes = tokenReq.scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    var authorizedByCode = validCode.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-                    
                     var verifiedScopes = new List<string>();
                     foreach (var s in requestedScopes)
                     {
-                        if (authorizedByCode.Contains(s) || await _tokenService.IsScopeAuthorizedAsync(user, client, s))
+                        if (await _tokenService.IsScopeAuthorizedAsync(user, client, s))
                         {
                             verifiedScopes.Add(s);
                         }
@@ -302,13 +305,15 @@ namespace backend.Endpoints
                 var scopesToUse = storedToken.Scopes;
                 if (!string.IsNullOrEmpty(tokenReq.scope))
                 {
+                    // T7: as with the code grant — the stored refresh token is
+                    // not a trust anchor for scope selection. Requested scopes
+                    // must currently pass the policy, so a revoked assignment
+                    // fails the request instead of riding the refresh chain.
                     var requestedScopes = tokenReq.scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    var authorizedByToken = storedToken.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-                    
                     var verifiedScopes = new List<string>();
                     foreach (var s in requestedScopes)
                     {
-                        if (authorizedByToken.Contains(s) || await _tokenService.IsScopeAuthorizedAsync(user, client, s))
+                        if (await _tokenService.IsScopeAuthorizedAsync(user, client, s))
                         {
                             verifiedScopes.Add(s);
                         }

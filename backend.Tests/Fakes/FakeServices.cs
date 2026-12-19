@@ -15,6 +15,9 @@ public sealed class FakeAuthCodeService : IAuthCodeService
 {
     public List<AuthCode> Created { get; } = [];
 
+    /// <summary>When set, ValidateAuthCodeAsync returns this code.</summary>
+    public AuthCode? CodeToReturn { get; set; }
+
     public Task<AuthCode> CreateAuthCodeAsync(string clientId, string userId, string redirectUri, string codeChallenge, string codeChallengeMethod, string scopes, string nonce = "")
     {
         var code = new AuthCode
@@ -33,7 +36,7 @@ public sealed class FakeAuthCodeService : IAuthCodeService
     }
 
     public Task<AuthCode?> ValidateAuthCodeAsync(string code, string clientId, string redirectUri, string codeVerifier) =>
-        throw new NotImplementedException();
+        Task.FromResult(CodeToReturn);
 }
 
 /// <summary>Returns the configured client for matching client_ids, else null.</summary>
@@ -73,9 +76,15 @@ public sealed class FakeUserService(User? user) : IUserService
     public Task SaveChangesAsync(bool force = true) => throw new NotImplementedException();
 }
 
-/// <summary>Session token "test-token" validates to the configured user id.</summary>
+/// <summary>Session token "test-token" validates to the configured user id.
+/// Token-endpoint tests configure <see cref="Policy"/> (real scope policy),
+/// <see cref="StoredRefreshToken"/>, and inspect <see cref="AccessTokenScopeRequests"/>.</summary>
 public sealed class FakeTokenService(string sessionUserId) : ITokenService
 {
+    public IScopePolicy? Policy { get; set; }
+    public Token? StoredRefreshToken { get; set; }
+    public List<string> AccessTokenScopeRequests { get; } = [];
+
     public ClaimsPrincipal? ValidateSessionToken(string token) =>
         token == "test-token"
             ? new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", sessionUserId)]))
@@ -83,15 +92,27 @@ public sealed class FakeTokenService(string sessionUserId) : ITokenService
 
     public string GenerateSessionToken(User user) => "session-token";
 
-    public Task<(string Token, string Scopes)> GenerateAccessToken(User user, Client client, string scopes, string? sid = null, int lifetimeSeconds = 3600) => throw new NotImplementedException();
+    public Task<(string Token, string Scopes)> GenerateAccessToken(User user, Client client, string scopes, string? sid = null, int lifetimeSeconds = 3600)
+    {
+        AccessTokenScopeRequests.Add(scopes);
+        return Task.FromResult(("access-token", scopes));
+    }
     public Task<(string Token, string Scopes)> GenerateClientAccessToken(Client client, string requestedScopes) => throw new NotImplementedException();
     public ClaimsPrincipal? ValidateAccessToken(string jwt, string? audience = null) => throw new NotImplementedException();
-    public Task<string> GenerateRefreshTokenAsync(string userId, string clientId, string scopes, string? sid = null, DateTime? createdAt = null) => throw new NotImplementedException();
-    public Task<Token?> ValidateRefreshTokenAsync(string tokenValue, string clientId) => throw new NotImplementedException();
-    public Task<string> RotateRefreshTokenAsync(Token oldToken, string? sid = null) => throw new NotImplementedException();
+    public Task<string> GenerateRefreshTokenAsync(string userId, string clientId, string scopes, string? sid = null, DateTime? createdAt = null) =>
+        Task.FromResult("refresh-token");
+    public Task<Token?> ValidateRefreshTokenAsync(string tokenValue, string clientId) =>
+        Task.FromResult(StoredRefreshToken);
+    public Task<string> RotateRefreshTokenAsync(Token oldToken, string? sid = null) =>
+        Task.FromResult("new-refresh-token");
     public Task RevokeSessionAsync(string sid) => throw new NotImplementedException();
-    public string GenerateIdToken(User user, Client client, string nonce = "", string? sid = null, string scopes = "") => throw new NotImplementedException();
-    public Task<bool> IsScopeAuthorizedAsync(User user, Client client, string scope) => throw new NotImplementedException();
+    public string GenerateIdToken(User user, Client client, string nonce = "", string? sid = null, string scopes = "") => "id-token";
+    public async Task<bool> IsScopeAuthorizedAsync(User user, Client client, string scope)
+    {
+        if (Policy == null) throw new NotImplementedException("FakeTokenService.Policy not configured");
+        var result = await Policy.ValidateScopesAsync(user, client, [scope], ScopeFlow.UserAuthCode);
+        return result.Granted.Contains(scope);
+    }
     public string GenerateLinkToken(string telegramId, string clientId, string requestorId) => throw new NotImplementedException();
     public ClaimsPrincipal? ValidateLinkToken(string token) => throw new NotImplementedException();
 }
