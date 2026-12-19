@@ -89,19 +89,30 @@ namespace backend.Endpoints
                     _logger.LogInformation("Bypassing login via skip_prompt=true for user {UserId}.", sessionUserId);
 
                     // Scope gate (T6): validate before minting the auth code.
+                    // Partial grant: proceed with the granted subset when at
+                    // least one requested api:// scope passes; reject whole
+                    // only when api scopes were requested and none passed.
                     // Prototypes may not have loaded the client above; resolve
                     // it here (null ⇒ unknown client ⇒ standard scopes only).
                     var sessionUser = await _userService.GetByIdAsync(sessionUserId);
+                    string? grantedScopes = null;
                     if (sessionUser != null)
                     {
                         client ??= await _clientService.GetByClientIdAsync(request.client_id);
+                        var requested = ScopeGate.Split(request.scope);
                         var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, sessionUser, client, request.scope);
-                        if (ScopeGate.HasRejections(gate))
+                        if (ScopeGate.ShouldRejectRequest(requested, gate))
                         {
                             _logger.LogWarning("Authorize rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
                                 request.client_id, sessionUserId, ScopeGate.DescribeRejections(gate));
                             return RedirectToError("invalid_scope", $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}");
                         }
+                        if (ScopeGate.HasRejections(gate))
+                        {
+                            _logger.LogWarning("Authorize partially granted scopes for client {ClientId}, user {UserId}; dropped: {Rejections}",
+                                request.client_id, sessionUserId, ScopeGate.DescribeRejections(gate));
+                        }
+                        grantedScopes = ScopeGate.GrantedScopesString(gate);
                     }
                     
                     var authCode = await _authCodeService.CreateAuthCodeAsync(
@@ -110,7 +121,7 @@ namespace backend.Endpoints
                         request.redirect_uri,
                         request.code_challenge,
                         request.code_challenge_method,
-                        request.scope,
+                        grantedScopes ?? request.scope,
                         request.nonce
                     );
 

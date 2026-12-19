@@ -56,6 +56,7 @@ So even plain nonexistent scopes (no `api://` prefix) get minted if the client p
 2. `Client.AllowedScopes` is **not** enforced. **Revised twice at T8 pre-flight:** cross-app exempted first (approved `CrossAppTrust` = opt-in), then plain/self (definition on the requesting client = opt-in). Prod allowlists were never maintained beyond standard OIDC scopes; the field is vestigial.
 3. Code-borne scopes are **re-validated at the token endpoint**. The `authorizedByCode`/`authorizedByToken` short-circuits are removed. This makes scope revocation effective at next refresh (refresh re-issues access + ID tokens).
 4. **Fail-closed from day one** — no warn-only rollout period.
+5. **Partial grant (added post-T8):** at authorize/token gates, a request with multiple scopes proceeds with the granted subset when at least one requested `api://` scope passes; whole-request `invalid_scope` only when api scopes were requested and none passed. Dropped scopes are logged; auth codes store only granted scopes.
 
 ## Work items
 

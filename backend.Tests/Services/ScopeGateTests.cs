@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using backend.Data;
 using backend.Models;
@@ -93,5 +94,30 @@ public class ScopeGateTests
         // Assert
         Assert.Empty(result.Granted);
         Assert.Empty(result.Rejected);
+    }
+
+    [Theory]
+    // requested, granted, shouldReject
+    [InlineData("openid api://trillium/user", "openid api://trillium/user", false)] // all pass
+    [InlineData("openid api://trillium/user api://trillium/garbage", "openid api://trillium/user", false)] // one api passes -> partial grant
+    [InlineData("openid api://trillium/garbage", "openid", true)] // api requested, none pass -> reject
+    [InlineData("api://trillium/garbage", "", true)] // only api, fails -> reject
+    [InlineData("openid", "openid", false)] // no api requested
+    [InlineData("openid bogus-plain", "openid", false)] // plain fails, no api requested -> proceed with subset
+    [InlineData("", "", false)]
+    public void ShouldRejectRequest_ApiPartialGrantRule(string requested, string granted, bool shouldReject)
+    {
+        // Arrange
+        var requestedScopes = ScopeGate.Split(requested);
+        var result = new ScopeValidationResult(
+            ScopeGate.Split(granted),
+            requestedScopes.Except(ScopeGate.Split(granted))
+                .Select(s => new ScopeRejection(s, "x")).ToList());
+
+        // Act
+        var actual = ScopeGate.ShouldRejectRequest(requestedScopes, result);
+
+        // Assert
+        Assert.Equal(shouldReject, actual);
     }
 }

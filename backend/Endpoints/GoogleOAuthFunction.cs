@@ -318,15 +318,24 @@ namespace backend.Endpoints
             }
 
             // Scope gate (T6): validate before minting the auth code.
-            // Rejecting abandons the batch (no commit) — fail closed.
+            // Partial grant: proceed with the granted subset when at least
+            // one requested api:// scope passes. Rejecting abandons the
+            // batch (no commit) — fail closed.
             var googleClient = await _clientService.GetByClientIdAsync(spClientId);
+            var requestedGoogleScopes = ScopeGate.Split(spScope);
             var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, googleClient, spScope);
-            if (ScopeGate.HasRejections(gate))
+            if (ScopeGate.ShouldRejectRequest(requestedGoogleScopes, gate))
             {
                 _logger.LogWarning("Google login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
                     spClientId, user.Id, ScopeGate.DescribeRejections(gate));
                 return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
             }
+            if (ScopeGate.HasRejections(gate))
+            {
+                _logger.LogWarning("Google login partially granted scopes for client {ClientId}, user {UserId}; dropped: {Rejections}",
+                    spClientId, user.Id, ScopeGate.DescribeRejections(gate));
+            }
+            var grantedGoogleScopes = ScopeGate.GrantedScopesString(gate);
 
             // 4. Generate Atlas Rig code
             var authCode = await _authCodeService.CreateAuthCodeAsync(
@@ -335,7 +344,7 @@ namespace backend.Endpoints
                 spRedirectUri,
                 spCodeChallenge,
                 spCodeChallengeMethod,
-                spScope,
+                grantedGoogleScopes,
                 spNonce
             );
 

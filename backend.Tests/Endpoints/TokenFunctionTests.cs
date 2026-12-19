@@ -132,6 +132,21 @@ public class TokenFunctionTests
     }
 
     [Fact]
+    public async Task CodeExchange_RequestedMixedValidAndBogusApiScopes_SucceedsWithGrantedSubset()
+    {
+        // Arrange — one api scope passes, one fails: proceed with subset.
+        DefineSelfScope(isAdminApproved: true);
+        StageCode("openid api://trillium/user api://trillium/garbage");
+
+        // Act
+        var result = await CreateSut().Run(CreateRequest(CodeExchangeJson("openid api://trillium/user api://trillium/garbage")));
+
+        // Assert
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(["openid api://trillium/user"], _tokens.AccessTokenScopeRequests);
+    }
+
+    [Fact]
     public async Task CodeExchange_NoScopeParam_Proceeds_CodeScopesReachMinting()
     {
         // Arrange — no scope param: endpoint does not adjudicate; T5 issuance

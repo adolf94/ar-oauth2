@@ -49,5 +49,23 @@ namespace backend.Services
             string.Join("; ", result.Rejected.Select(r => $"{r.Scope}: {r.Reason}"));
 
         public static bool HasRejections(ScopeValidationResult result) => result.Rejected.Count > 0;
+
+        /// <summary>
+        /// Partial-grant rule: a request is rejected whole only when it asked
+        /// for at least one api:// scope and **none** of the requested api://
+        /// scopes were granted. If at least one api:// scope passes, the
+        /// request proceeds with the granted subset (rejected scopes are
+        /// dropped and logged by the caller). Requests without api:// scopes
+        /// always proceed with their granted subset.
+        /// </summary>
+        public static bool ShouldRejectRequest(
+            IReadOnlyList<string> requestedScopes,
+            ScopeValidationResult result) =>
+            requestedScopes.Any(s => s.StartsWith("api://")) &&
+            !result.Granted.Any(s => s.StartsWith("api://"));
+
+        /// <summary>Space-joined granted scopes, for storing on the auth code.</summary>
+        public static string GrantedScopesString(ScopeValidationResult result) =>
+            string.Join(' ', result.Granted);
     }
 }

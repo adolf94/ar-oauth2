@@ -146,6 +146,23 @@ public class AuthorizeFunctionTests
     }
 
     [Fact]
+    public async Task SkipPrompt_MixedValidAndBogusApiScopes_CreatesCodeWithGrantedSubsetOnly()
+    {
+        // Arrange — partial grant: one api scope passes, one is bogus.
+        DefineSelfScope(isAdminApproved: true);
+        var sut = CreateSut(_client);
+
+        // Act
+        var result = await sut.Run(CreateRequest("openid api://trillium/user api://trillium/garbage"));
+
+        // Assert
+        var redirect = Assert.IsType<RedirectResult>(result);
+        Assert.Contains("code=code-123", redirect.Url);
+        var created = Assert.Single(_authCodes.Created);
+        Assert.Equal("openid api://trillium/user", created.Scopes);
+    }
+
+    [Fact]
     public async Task SkipPrompt_PrototypeUnknownClient_NonStandardScope_FailsClosed()
     {
         // Arrange

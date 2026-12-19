@@ -95,16 +95,25 @@ namespace backend.Endpoints
                     user.SyncIdentity("google", payload.Subject, payload.Subject, googleName, targetEmail, null, googlePicture);
 
                     // Scope gate (T6): validate before minting the auth code.
-                    // Rejecting here abandons the batch (no commit), discarding
-                    // any deferred provisioning — fail closed.
+                    // Partial grant: proceed with the granted subset when at
+                    // least one requested api:// scope passes. Rejecting here
+                    // abandons the batch (no commit), discarding any deferred
+                    // provisioning — fail closed.
                     var loginClient = await _clientService.GetByClientIdAsync(loginReq.client_id);
+                    var requestedLoginScopes = ScopeGate.Split(loginReq.scope);
                     var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, loginClient, loginReq.scope);
-                    if (ScopeGate.HasRejections(gate))
+                    if (ScopeGate.ShouldRejectRequest(requestedLoginScopes, gate))
                     {
                         _logger.LogWarning("Login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
                             loginReq.client_id, user.Id, ScopeGate.DescribeRejections(gate));
                         return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
                     }
+                    if (ScopeGate.HasRejections(gate))
+                    {
+                        _logger.LogWarning("Login partially granted scopes for client {ClientId}, user {UserId}; dropped: {Rejections}",
+                            loginReq.client_id, user.Id, ScopeGate.DescribeRejections(gate));
+                    }
+                    var grantedLoginScopes = ScopeGate.GrantedScopesString(gate);
                     
                     // Generate authorization code
                     var authCode = await _authCodeService.CreateAuthCodeAsync(
@@ -113,7 +122,7 @@ namespace backend.Endpoints
                         loginReq.redirect_uri,
                         loginReq.code_challenge,
                         loginReq.code_challenge_method,
-                        loginReq.scope,
+                        grantedLoginScopes,
                         loginReq.nonce
                     );
 

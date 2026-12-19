@@ -87,14 +87,23 @@ namespace backend.Endpoints
                 }
 
                 // Scope gate (T6): validate before minting the auth code.
+                // Partial grant: proceed with the granted subset when at
+                // least one requested api:// scope passes.
                 var passkeyClient = await _clientService.GetByClientIdAsync(requestBody.client_id ?? string.Empty);
+                var requestedPasskeyScopes = ScopeGate.Split(requestBody.scope);
                 var gate = await ScopeGate.ValidateUserScopesAsync(_scopePolicy, user, passkeyClient, requestBody.scope);
-                if (ScopeGate.HasRejections(gate))
+                if (ScopeGate.ShouldRejectRequest(requestedPasskeyScopes, gate))
                 {
                     _logger.LogWarning("Passkey login rejected scope(s) for client {ClientId}, user {UserId}: {Rejections}",
                         requestBody.client_id, user.Id, ScopeGate.DescribeRejections(gate));
                     return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"Requested scope is not authorized: {ScopeGate.DescribeRejections(gate)}" });
                 }
+                if (ScopeGate.HasRejections(gate))
+                {
+                    _logger.LogWarning("Passkey login partially granted scopes for client {ClientId}, user {UserId}; dropped: {Rejections}",
+                        requestBody.client_id, user.Id, ScopeGate.DescribeRejections(gate));
+                }
+                var grantedPasskeyScopes = ScopeGate.GrantedScopesString(gate);
 
                 _dbHelper.BeginBatch();
 
@@ -122,7 +131,7 @@ namespace backend.Endpoints
                     requestBody.redirect_uri ?? string.Empty,
                     requestBody.code_challenge ?? string.Empty,
                     requestBody.code_challenge_method ?? string.Empty,
-                    requestBody.scope ?? string.Empty,
+                    grantedPasskeyScopes,
                     requestBody.nonce ?? string.Empty
                 );
 

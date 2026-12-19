@@ -221,13 +221,15 @@ namespace backend.Endpoints
                 var scopesToUse = validCode.Scopes;
                 if (!string.IsNullOrEmpty(tokenReq.scope))
                 {
-                    // T7: requested scopes are re-validated through the policy
-                    // (IsScopeAuthorizedAsync delegates to IScopePolicy). The
-                    // auth code is NOT a trust anchor — a scope present in the
-                    // code (e.g. minted before the authorize gate, or since
-                    // revoked) no longer passes by containment alone.
+                    // T7 + partial grant: requested scopes are re-validated
+                    // through the policy (IsScopeAuthorizedAsync delegates to
+                    // IScopePolicy). The auth code is NOT a trust anchor.
+                    // Partial grant: proceed with the verified subset when at
+                    // least one requested api:// scope passes; reject whole
+                    // only when api scopes were requested and none passed.
                     var requestedScopes = tokenReq.scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     var verifiedScopes = new List<string>();
+                    var rejectedScopes = new List<string>();
                     foreach (var s in requestedScopes)
                     {
                         if (await _tokenService.IsScopeAuthorizedAsync(user, client, s))
@@ -236,8 +238,18 @@ namespace backend.Endpoints
                         }
                         else
                         {
-                            return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"The scope '{s}' is not allowed for this client or user." });
+                            rejectedScopes.Add(s);
                         }
+                    }
+                    if (requestedScopes.Any(s => s.StartsWith("api://")) &&
+                        !verifiedScopes.Any(s => s.StartsWith("api://")))
+                    {
+                        return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"The scope '{rejectedScopes.First()}' is not allowed for this client or user." });
+                    }
+                    if (rejectedScopes.Count > 0)
+                    {
+                        _logger.LogWarning("Token request partially granted scopes for client {ClientId}, user {UserId}; dropped: {Rejected}",
+                            client.ClientId, user.Id, string.Join(", ", rejectedScopes));
                     }
                     scopesToUse = string.Join(' ', verifiedScopes.Distinct());
                     _logger.LogInformation("Using specific scopes for access token: {Scopes}", scopesToUse);
@@ -305,12 +317,13 @@ namespace backend.Endpoints
                 var scopesToUse = storedToken.Scopes;
                 if (!string.IsNullOrEmpty(tokenReq.scope))
                 {
-                    // T7: as with the code grant — the stored refresh token is
-                    // not a trust anchor for scope selection. Requested scopes
-                    // must currently pass the policy, so a revoked assignment
-                    // fails the request instead of riding the refresh chain.
+                    // T7 + partial grant: as with the code grant — the stored
+                    // refresh token is not a trust anchor, and rejections drop
+                    // scopes instead of failing the request unless no
+                    // requested api:// scope survives.
                     var requestedScopes = tokenReq.scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     var verifiedScopes = new List<string>();
+                    var rejectedScopes = new List<string>();
                     foreach (var s in requestedScopes)
                     {
                         if (await _tokenService.IsScopeAuthorizedAsync(user, client, s))
@@ -319,8 +332,18 @@ namespace backend.Endpoints
                         }
                         else
                         {
-                            return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"The scope '{s}' is not allowed for this client or user." });
+                            rejectedScopes.Add(s);
                         }
+                    }
+                    if (requestedScopes.Any(s => s.StartsWith("api://")) &&
+                        !verifiedScopes.Any(s => s.StartsWith("api://")))
+                    {
+                        return new BadRequestObjectResult(new { error = "invalid_scope", error_description = $"The scope '{rejectedScopes.First()}' is not allowed for this client or user." });
+                    }
+                    if (rejectedScopes.Count > 0)
+                    {
+                        _logger.LogWarning("Refresh request partially granted scopes for client {ClientId}, user {UserId}; dropped: {Rejected}",
+                            client.ClientId, user.Id, string.Join(", ", rejectedScopes));
                     }
                     scopesToUse = string.Join(' ', verifiedScopes.Distinct());
                     _logger.LogInformation("Using specific scopes for refresh-based access token: {Scopes}", scopesToUse);
