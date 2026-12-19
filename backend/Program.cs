@@ -65,6 +65,7 @@ var host = new HostBuilder()
         services.AddScoped<IClientService, ClientService>();
         services.AddScoped<IAuthCodeService, AuthCodeService>();
         services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IScopePolicy, ScopePolicyService>();
         services.AddScoped<IApplicationScopeService, ApplicationScopeService>();
         services.AddScoped<IRoleDefinitionService, RoleDefinitionService>();
         services.AddScoped<IUserClientScopeService, UserClientScopeService>();

@@ -1,0 +1,77 @@
+# ar-auth: Fail-closed scope enforcement — task list
+
+Source plan: `docs/plans/ar-auth-scope-work/02-fail-closed-scope-enforcement.md`
+Locked decisions: (1) unknown scope → reject whole request with `invalid_scope`;
+(2) `Client.AllowedScopes` enforced as per-client allowlist; (3) code-borne scopes
+re-validated at the token endpoint; (4) fail-closed from day one.
+
+Standing verification for every task: `dotnet test backend/backend.sln` green and
+`dotnet build backend/backend.sln` clean.
+
+## Phase 1 — Foundation: single scope-policy source of truth
+
+- [x] **T1 — Test infrastructure + validator seam** (M, no deps)
+  - Add `Microsoft.EntityFrameworkCore.InMemory` to `backend.Tests`; fail-fast check that `AppDbContext` runs on InMemory (`OnModelCreating` uses Cosmos-only `ToContainer`/`HasPartitionKey`). **Done:** works — Cosmos annotations tolerated; only embedded document collections (`User.ExternalIdentities`, `Client.ClientSecrets`) needed ignoring. Shared helper: `backend.Tests/Data/TestAppDbContext.cs`; probe test: `AppDbContextInMemoryTests`. No emulator needed.
+  - Create `IScopePolicy`/`ScopePolicyService` (`backend/Services/IScopePolicy.cs`, `ScopePolicyService.cs`, DI-registered in `Program.cs`) with `ValidateScopesAsync(user, client, requested[], flow)` → granted list + per-scope rejections with reasons. `flow` ∈ {UserAuthCode, Refresh, ClientCredentials}. Non-standard scopes currently fail closed (rejected, not yet evaluated) — T2–T4 fill the branches; service not wired into any issuance path yet, so no runtime behavior change.
+  - Tests: standard OIDC scopes (`openid profile email offline_access`) always granted; order preserved; duplicates collapsed; empty request → empty result.
+  - Files: `backend.Tests/*.csproj`, `backend/Services/IScopePolicy.cs`, `ScopePolicyService.cs` (new).
+
+- [ ] **T2 — Plain-scope policy** (S, depends T1)
+  - Scope must be defined in `ApplicationScopes`, on `client.AllowedScopes`, and (user assignment | `IsAdminApproved`); `IsClientOnly` rejected in user flows.
+  - Port, don't fork, the non-`api://` branch of `IsScopeAuthorizedAsync` (TokenService.cs:579–600).
+  - TDD tests: assigned ✓ / admin-approved ✓ / client-only-in-user-flow ✗ / nonexistent ✗ / defined-but-not-allowlisted ✗.
+  - Files: `ScopePolicy.cs`, `backend.Tests`.
+
+- [ ] **T3 — Self-referencing `api://` policy** (S, depends T1)
+  - Scope exists + on `AllowedScopes` + (user `UserClientScopes` assignment | `IsAdminApproved`); `IsClientOnly` → reject in user flow.
+  - Removes the unconditional `continue` bypass (TokenService.cs:66–76) and fixes `IsScopeAuthorizedAsync`'s missing self-reference case; both delegate to the policy.
+  - TDD tests: assigned ✓ / admin-approved ✓ / client-only ✗ / unassigned ✗ / nonexistent ✗ (today all ✓ — regression repro).
+  - Files: `TokenService.cs`, `ScopePolicy.cs`, `backend.Tests`.
+
+- [ ] **T4 — Cross-app `api://` policy** (S, depends T1)
+  - Scope exists + on `AllowedScopes` + approved `CrossAppTrust` + existing user-assignment/admin/client-only checks; port from TokenService.cs:78–107 and 552–578.
+  - TDD tests: trusted+assigned ✓ / trusted+unassigned ✗ / untrusted ✗ / nonexistent ✗.
+  - Files: `TokenService.cs`, `ScopePolicy.cs`, `backend.Tests`.
+
+- [ ] **Checkpoint 1** — after T1–T4
+  - All backend.Tests green; build clean; no divergent inline policy left in `IsScopeAuthorizedAsync`/`GenerateAccessToken`. Review before Phase 2.
+
+## Phase 2 — Enforcement wiring
+
+- [ ] **T5 — Issuance backstop** (M, depends T2–T4)
+  - `GenerateAccessToken`/`GenerateClientAccessToken` re-validate via the policy; ungrantable scopes dropped + logged, never minted, regardless of source.
+  - Batch DB reads (load scopes/assignments/trusts once per request; extend existing pattern).
+  - Tests via InMemory `AppDbContext` with seeded fixtures.
+  - Files: `TokenService.cs`, `backend.Tests`.
+
+- [ ] **T6 — Authorize-boundary gate** (M, depends T2–T4)
+  - Validate before `CreateAuthCodeAsync` at all five call sites: `AuthorizeFunction` (incl. `isPrototype`), `LoginFunction`, `GoogleOAuthFunction`, `PasskeyFunction`, `TelegramOAuthFunction`.
+  - On failure: RFC 6749 §4.1.2.1 redirect `error=invalid_scope` (+ `state`); prototypes validate too.
+  - Files: 5 endpoint files, tests.
+
+- [ ] **T7 — Token-endpoint re-validation** (S, depends T5)
+  - Remove `authorizedByCode.Contains(s)` / `authorizedByToken.Contains(s)` short-circuits (TokenFunction.cs:230/311); all scopes go through the policy; `invalid_scope` JSON on rejection. Makes revocation effective at next refresh.
+  - Files: `TokenFunction.cs`, `backend.Tests`.
+
+- [ ] **Checkpoint 2** — after T5–T7
+  - Full suite green; seeded test proves a bogus scope in an auth code cannot mint a token; valid Trilium-shaped request (`openid profile email api://trillium/user`) still passes end-to-end.
+
+## Phase 3 — Data, UI, deploy
+
+- [ ] **T8 — Pre-flight data audit** (S, no deps — can run during Phase 1)
+  - Read-only script (e.g. `scripts/scope_audit.py`) listing: `AllowedScopes` referencing undefined scopes; scopes in recent auth-codes/tokens that are undefined or unallowlisted.
+  - Output is the admin-UI fix list; must be resolved before deploy (fail-closed day one).
+  - Files: `scripts/` (new).
+
+- [ ] **T9 — Frontend consent audit** (S, no deps — parallel)
+  - Verify `frontend/src` consent screen only offers/requests policy-passing scopes; flag mismatches.
+  - Files: frontend review only.
+
+- [ ] **T10 — Deploy + smoke** (S, depends T5–T8)
+  - Trilium login ✓, Immich login ✓, bogus scope in authorize URL → `invalid_scope` ✓, valid API-scope request → `scope` claim on access and ID tokens ✓.
+  - Files: none (runtime verification).
+
+## Notes
+
+- Highest-risk unknown is T1's InMemory-provider question — deliberately first.
+- T8/T9 are independent of the code tasks and can run in parallel sessions.
