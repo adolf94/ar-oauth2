@@ -60,8 +60,10 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
 
 ## Phase 3 — Data, UI, deploy
 
-- [ ] **T8 — Pre-flight data audit** (S, no deps — can run during Phase 1)
-  - Read-only script (e.g. `scripts/scope_audit.py`) listing: `AllowedScopes` referencing undefined scopes; scopes in recent auth-codes/tokens that are undefined or unallowlisted.
+- [x] **T8 — Pre-flight data audit** (S, no deps)
+  - `scripts/scope_audit.py` (read-only; same Cosmos env conventions as `token_audit.py`): A. AllowedScopes → undefined/malformed/no-trust; B. in-use scopes on AuthCodes + live Tokens that fail user-flow policy (grouped, tombstones excluded); C. admin-approved definitions not allowlisted (auto-mint loss); D. client-only definitions not allowlisted (client-credentials narrowing); E. PAT scopes undefined / not AllowPat. Exit 1 on findings (deploy gate).
+  - Tests: `scripts/test_scope_audit.py` (offline fixture incl. clean case). **Live run pending:** no emulator/prod `COSMOS_CONNECTION_STRING` in dev env — run against prod before deploy: `COSMOS_CONNECTION_STRING=... python3 scripts/scope_audit.py`.
+  - Files: `scripts/scope_audit.py`, `scripts/test_scope_audit.py` (new).
   - Output is the admin-UI fix list; must be resolved before deploy (fail-closed day one).
   - Files: `scripts/` (new).
 
