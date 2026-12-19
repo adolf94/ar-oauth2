@@ -1,4 +1,4 @@
-import { Box, Button, Typography, Paper, Chip, Stack, TextField, Autocomplete, IconButton, Tooltip } from '@mui/material';
+import { Box, Button, Typography, Paper, Chip, Stack, TextField, Autocomplete, IconButton, Tooltip, Avatar } from '@mui/material';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import { CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions, InputAdornment } from '@mui/material';
 import { Person as PersonIcon, Phone as PhoneIcon, Edit as EditIcon, Delete as DeleteIcon, Shield as ShieldIcon, LockOpen as LockOpenIcon, Sync as SyncIcon, Info as InfoIcon } from '@mui/icons-material';
@@ -9,6 +9,7 @@ interface UserModel {
   id: string;
   email: string;
   mobileNumber?: string;
+  picture?: string;
   roles: string[];
 }
 
@@ -44,7 +45,8 @@ export default function AdminUsers() {
     setLoading(true);
     api.get('/manage/users')
       .then(res => {
-        setUsers(res.data);
+        // Alphabetical by email (the list's primary column).
+        setUsers([...res.data].sort((a, b) => a.email.localeCompare(b.email, undefined, { sensitivity: 'base' })));
         setLoading(false);
       })
       .catch(() => {
@@ -126,7 +128,7 @@ export default function AdminUsers() {
       // Fetch all apps if not already fetched
       if (apps.length === 0) {
         const appsRes = await api.get('/manage/clients');
-        setApps(appsRes.data);
+        setApps([...appsRes.data].sort((a, b) => a.clientId.localeCompare(b.clientId, undefined, { sensitivity: 'base' })));
       }
     } catch (err) {
       console.error('Error fetching scope data:', err);
@@ -280,6 +282,7 @@ export default function AdminUsers() {
           <Table sx={{ minWidth: 650 }} aria-label="users table">
             <TableHead>
               <TableRow>
+                <TableCell><strong>Picture</strong></TableCell>
                 <TableCell><strong>Email</strong></TableCell>
                 <TableCell><strong>Mobile</strong></TableCell>
                 <TableCell><strong>User ID</strong></TableCell>
@@ -290,6 +293,11 @@ export default function AdminUsers() {
             <TableBody>
               {users.map((row) => (
                 <TableRow key={row.id}>
+                  <TableCell>
+                    <Avatar src={row.picture || undefined} alt={row.email} sx={{ width: 36, height: 36 }}>
+                      {!row.picture && row.email?.charAt(0).toUpperCase()}
+                    </Avatar>
+                  </TableCell>
                   <TableCell component="th" scope="row">
                     {row.email}
                   </TableCell>

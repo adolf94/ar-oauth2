@@ -63,7 +63,8 @@ export default function AdminApps() {
     setLoading(true);
     api.get('/manage/clients')
       .then(res => {
-        setApps(res.data);
+        // Alphabetical by client id for a stable, scannable list.
+        setApps([...res.data].sort((a, b) => a.clientId.localeCompare(b.clientId, undefined, { sensitivity: 'base' })));
         setLoading(false);
       })
       .catch(err => {
