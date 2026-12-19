@@ -45,8 +45,8 @@ def fixture():
             {"UserId": "user-1", "ClientId": "trillium", "Scope": "user"},
         ],
         "users": [
-            {"Id": "user-1", "Roles": []},
-            {"Id": "user-2", "Roles": []},
+            {"id": "user-1", "Roles": []},
+            {"id": "user-2", "Roles": []},
         ],
         "auth_codes": [
             {"ClientId": "trillium", "UserId": "user-1",
@@ -116,7 +116,7 @@ def test_clean_fixture_has_no_findings():
         "scopes": [{"ClientId": "app", "Name": "user", "IsAdminApproved": True, "IsClientOnly": False, "AllowPat": True}],
         "trusts": [],
         "assignments": [{"UserId": "u1", "ClientId": "app", "Scope": "user"}],
-        "users": [{"Id": "u1", "Roles": []}],
+        "users": [{"id": "u1", "Roles": []}],
         "auth_codes": [{"ClientId": "app", "UserId": "u1", "Scopes": "openid api://app/user"}],
         "tokens": [],
         "pats": [],

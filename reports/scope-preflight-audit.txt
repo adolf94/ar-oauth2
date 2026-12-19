@@ -1,0 +1,55 @@
+
+A. AllowedScopes referencing undefined scopes / missing trusts: 4
+  {'client': 'ar-auth-management', 'scope': 'admin', 'reason': 'undefined scope'}
+  {'client': 'ar-auth-management', 'scope': 'manage', 'reason': 'undefined scope'}
+  {'client': 'ar-auth-system', 'scope': 'admin', 'reason': 'undefined scope'}
+  {'client': 'ar-auth-system', 'scope': 'manage', 'reason': 'undefined scope'}
+
+B. In-use scopes that would fail the policy: 25
+  {'client': 'acn-coaching-app', 'scope': 'User.Read', 'reason': 'undefined scope', 'sources': ['auth_code'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'ar-auth-management', 'scope': 'admin', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'ar-auth-management', 'scope': 'manage', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'ar-go-mobile', 'scope': 'api://ar-go-api/files:create', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'ar-go-mobile', 'scope': 'api://ar-go-api/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'ar-go-web', 'scope': 'api://ar-go-api/files:create', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376']}
+  {'client': 'ar-go-web', 'scope': 'api://ar-go-api/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376']}
+  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/admin', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376', 'b4063d68-8fd8-4160-93e7-08dd27ea2bb8', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-api/guarantor', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', '6e62f5dc-106f-42e4-827c-7e3454641376', 'b4063d68-8fd8-4160-93e7-08dd27ea2bb8', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-app/admin', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376']}
+  {'client': 'ar-loans-app', 'scope': 'api://ar-loans-app/guarantor', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code'], 'users': ['6e62f5dc-106f-42e4-827c-7e3454641376']}
+  {'client': 'bike-tracker-web', 'scope': 'api://bike-tracker-api/hatidkuya_location', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'bike-tracker-web', 'scope': 'api://bike-tracker-api/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'coop-loans-app', 'scope': 'api://coop-loans-api/admin', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'coop-loans-app', 'scope': 'api://coop-loans-api/guarantor', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'cron-agent-ui', 'scope': 'api://cron-agent/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'cron-agent-ui', 'scope': 'api:\\\\cron-agent\\user', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'finance-app2', 'scope': 'api://finance-app-api/notif_ingestion', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'finance-app2', 'scope': 'api://finance-app-api/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'karaoke-app', 'scope': 'api://karaoke-app/device:setup', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/admin', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['17304da6-cd41-47be-9251-feec0ef89bcd', '25f07e0d-8402-4084-80f5-29591fa2249d', '3575cfa0-ec94-40d2-8b25-ee9f0f135027', '3d89a41e-cedb-4ad7-84cc-f3e480c3ef39', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'kuryente-ui', 'scope': 'api://kuryente-api/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['17304da6-cd41-47be-9251-feec0ef89bcd', '25f07e0d-8402-4084-80f5-29591fa2249d', '3575cfa0-ec94-40d2-8b25-ee9f0f135027', '3d89a41e-cedb-4ad7-84cc-f3e480c3ef39', 'f19c0591-0b91-4a9a-bf84-cf5ff9c528a4']}
+  {'client': 'network-gatekeeper', 'scope': 'api://network-gatekeeper/admin', 'reason': 'undefined scope', 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'speedtest', 'scope': 'api://speedtest/user', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027']}
+  {'client': 'stream-app', 'scope': 'api://stream-app/stream', 'reason': "scope is not in the client's AllowedScopes", 'sources': ['auth_code', 'live_token'], 'users': ['3575cfa0-ec94-40d2-8b25-ee9f0f135027', 'e6af272a-ab93-4e66-b1f0-6373da000c03']}
+
+C. Admin-approved scopes no longer auto-minted (not allowlisted): 3
+  {'client': 'ar-go-api', 'scope': 'api://ar-go-api/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
+  {'client': 'kuryente-api', 'scope': 'api://kuryente-api/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
+  {'client': 'rides-api', 'scope': 'api://rides-api/user', 'reason': "admin-approved scope is not in the owner's AllowedScopes (no longer auto-minted)"}
+
+D. Client-only scopes excluded from client-credentials (not allowlisted): 11
+  {'client': 'ar-auth-management', 'scope': 'api://ar-auth-management/users:read:all', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'ar-go-api', 'scope': 'api://ar-go-api/links:on_behalf', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/accounts:read', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/cron:execute', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/ingestions:read', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/transactions:create', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/transactions:delete:self', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+RESULT: FINDINGS — resolve before deploying fail-closed enforcement.
+
+  {'client': 'finance-app-api', 'scope': 'api://finance-app-api/transactions:read:self', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'finance-app2', 'scope': 'api://finance-app2/cron:execute', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'ws-server', 'scope': 'api://ws-server/app:publisher', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+  {'client': 'ws-server', 'scope': 'api://ws-server/app_publish', 'reason': "client-only scope is not in the owner's AllowedScopes (excluded from client-credentials grants)"}
+
+E. PAT scopes undefined / not AllowPat: 0

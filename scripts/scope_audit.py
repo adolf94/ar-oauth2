@@ -88,7 +88,8 @@ class Data:
         self.assignments = {
             (a["UserId"], a["ClientId"], a["Scope"]) for a in raw.get("assignments", [])
         }
-        self.user_roles = {u["Id"]: u.get("Roles") or [] for u in raw.get("users", [])}
+        # EF Cosmos serializes the key as native "id" on Users (no "Id" property case).
+        self.user_roles = {(u.get("Id") or u.get("id")): u.get("Roles") or [] for u in raw.get("users", [])}
 
     def definition(self, client_id, name):
         return self.defs.get((client_id, name))

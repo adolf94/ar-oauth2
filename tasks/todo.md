@@ -62,7 +62,7 @@ Standing verification for every task: `dotnet test backend/backend.sln` green an
 
 - [x] **T8 — Pre-flight data audit** (S, no deps)
   - `scripts/scope_audit.py` (read-only; same Cosmos env conventions as `token_audit.py`): A. AllowedScopes → undefined/malformed/no-trust; B. in-use scopes on AuthCodes + live Tokens that fail user-flow policy (grouped, tombstones excluded); C. admin-approved definitions not allowlisted (auto-mint loss); D. client-only definitions not allowlisted (client-credentials narrowing); E. PAT scopes undefined / not AllowPat. Exit 1 on findings (deploy gate).
-  - Tests: `scripts/test_scope_audit.py` (offline fixture incl. clean case). **Live run pending:** no emulator/prod `COSMOS_CONNECTION_STRING` in dev env — run against prod before deploy: `COSMOS_CONNECTION_STRING=... python3 scripts/scope_audit.py`.
+  - Tests: `scripts/test_scope_audit.py` (offline fixture incl. clean case). **Live run done** against prod (`cosmos-finance-sea`, 2026-12-19; full output in `reports/scope-preflight-audit.txt`): A=4 (admin/manage undefined on ar-auth-management/system), B=25 (dominated by requesting clients never allowlisting the api:// scopes they use — their AllowedScopes hold standard OIDC scopes only; plus `User.Read` undefined, `api://network-gatekeeper/admin` undefined, and a backslash-mangled `api:\\cron-agent\\user` scope from cron-agent-ui), C=3, D=11, E=0. Fix = bulk-add full api:// forms to requesting clients' AllowedScopes in admin UI + define admin/manage scopes. Blocks T10 until resolved.
   - Files: `scripts/scope_audit.py`, `scripts/test_scope_audit.py` (new).
   - Output is the admin-UI fix list; must be resolved before deploy (fail-closed day one).
   - Files: `scripts/` (new).
