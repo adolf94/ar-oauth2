@@ -677,10 +677,11 @@ public class ScopePolicyServiceTests
     }
 
     [Fact]
-    public async Task CrossScope_TargetAdminApprovedButUnassigned_IsRejected()
+    public async Task CrossScope_TargetAdminApprovedButUnassigned_IsGrantedWithoutAssignment()
     {
-        // Arrange — pins legacy semantics: cross-app has no IsAdminApproved
-        // fallback on the target definition (unlike plain/self scopes).
+        // Arrange — an admin-approved target definition grants every user of
+        // a trusting client in a user flow, without a per-user assignment
+        // (same trigger as plain/self scopes).
         DefineTrust("read");
         DefineScope("read", clientId: "notesapp", isAdminApproved: true);
 
@@ -689,8 +690,8 @@ public class ScopePolicyServiceTests
             _user, ClientAllowing("api://notesapp/read"), ["api://notesapp/read"], ScopeFlow.UserAuthCode);
 
         // Assert
-        Assert.Empty(result.Granted);
-        Assert.Equal("user is not assigned this scope", result.Rejected[0].Reason);
+        Assert.Equal(["api://notesapp/read"], result.Granted);
+        Assert.Empty(result.Rejected);
     }
 
     [Fact]
@@ -712,9 +713,10 @@ public class ScopePolicyServiceTests
     [Fact]
     public async Task CrossScope_ClientCredentials_TrustedNonClientOnlyTarget_IsRejected()
     {
-        // Arrange
+        // Arrange — IsAdminApproved grants cross-app scopes in user flows
+        // only; client credentials still requires IsClientOnly.
         DefineTrust("read");
-        DefineScope("read", clientId: "notesapp");
+        DefineScope("read", clientId: "notesapp", isAdminApproved: true);
 
         // Act
         var result = await _sut.ValidateScopesAsync(

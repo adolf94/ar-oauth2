@@ -167,10 +167,11 @@ namespace backend.Services
         /// definition must exist. The full api:// form is NOT required on the
         /// requesting client's AllowedScopes (decision revised at T8
         /// pre-flight): an approved trust for this exact scope is the
-        /// opt-in. Legacy semantics preserved:
-        /// a client-only target definition grants in user flows; global
-        /// admins bypass assignment; there is no IsAdminApproved fallback
-        /// on the target definition (unlike plain/self scopes).
+        /// opt-in. User-flow grant: the user is assigned the scope on the
+        /// target client, the target definition is client-only or
+        /// admin-approved (either grants every user of a trusting client),
+        /// or the user is a global admin. IsAdminApproved has no effect in
+        /// the client-credentials flow, which still requires IsClientOnly.
         /// </summary>
         private static void EvaluateCrossAppApiScope(
             string scope,
@@ -222,7 +223,7 @@ namespace backend.Services
 
             var isAssigned = userAssignments.Contains(AssignmentKey(targetClientId, name)) ||
                              userAssignments.Contains(AssignmentKey(targetClientId, scope));
-            if (isAssigned || definition.IsClientOnly == true || user!.Roles.Contains("admin"))
+            if (isAssigned || definition.IsClientOnly == true || definition.IsAdminApproved || user!.Roles.Contains("admin"))
             {
                 granted.Add(scope);
                 return;
